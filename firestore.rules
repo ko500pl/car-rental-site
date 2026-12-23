@@ -238,7 +238,12 @@ service cloud.firestore {
     // fleet/{slug}        — price bands, deposit, photo, how many units exist
     // availability/{slug} — free units per day for the next ~180 days
     // Both are public facts that already appear on the site; only the phone
-    // signed in as the admin account may write them.
+    // signed in as the admin account may write them — and, since 2026-12-23,
+    // the owner by hand from /admin/fleet.html with the same admin account.
+    // The panel also writes `webAt` (= updatedAt at write time): the site
+    // trusts a document with webAt >= updatedAt regardless of age, because
+    // a price typed by the owner does not rot; the phone never writes webAt,
+    // so its next publish ends that trust. No rule change needed for it.
     match /fleet/{slug}        { allow read: if true; allow write: if admin(); }
     match /availability/{slug} { allow read: if true; allow write: if admin(); }
 
