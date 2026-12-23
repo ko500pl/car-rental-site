@@ -262,3 +262,34 @@ class BranchTests(unittest.TestCase):
             self.assertIn('href="https://maps.google.com/?cid=1"', out)
         finally:
             build.BRANCHES = saved
+
+
+class LiveCatalogueWiringTests(unittest.TestCase):
+    """The lessor's phone publishes `fleet/{slug}` documents; `static/catalogue.js`
+    draws a card for every published car that has no YAML page. That script is
+    only useful if the fleet page actually loads it and gives it somewhere to
+    draw — wiring that commit 0ee5b5d dropped on 2026-08-31, which left every
+    car published from the app invisible on the site while the JS unit tests
+    kept passing. These tests pin the wiring itself."""
+
+    def test_fleet_page_loads_live_catalogue_with_a_grid_per_category(self):
+        html = build.render_static_page("en", "fleet")
+        self.assertIn("window.FH_CAT=", html)
+        self.assertRegex(html, r'<script defer src="/assets/catalogue(\.[0-9a-f]+)?\.js"></script>')
+        grids = re.findall(r'data-live-catalogue="([^"]*)"', html)
+        self.assertIn("*", grids, "catch-all grid for cars without a known category")
+        for cat in {c["category"] for c in build.CARS.values()}:
+            self.assertIn(cat, grids)
+
+    def test_home_teaser_is_not_a_live_grid(self):
+        html = build.render_static_page("en", "index")
+        self.assertNotIn("data-live-catalogue", html)
+        self.assertNotIn("catalogue.js", html)
+
+    def test_catalogue_cfg_speaks_every_language(self):
+        for lang in build.LANGS:
+            cfg = build.catalogue_cfg(lang)
+            self.assertGreater(cfg["usdRate"], 0)
+            self.assertTrue(cfg["book"])
+            self.assertTrue(cfg["v"].get("automatic"), lang)
+            self.assertTrue(cfg["u"].get("day"), lang)
