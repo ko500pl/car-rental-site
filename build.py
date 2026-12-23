@@ -6252,7 +6252,7 @@ def render_fleet_admin():
     return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>ავტოპარკი — ფასები და ჩვენება — RentUp</title>
 <link rel="stylesheet" href="{ASSET["css"]}"><style>
-body{{background:#07101a;color:#edf6fc}}#fleet-admin{{width:min(1240px,96%);margin:30px auto}}
+body{{background:#07101a;color:#edf6fc}}#fleet-admin{{width:min(1240px,96%);margin:30px auto}}#fleet-admin h1{{color:#edf6fc;font-size:26px;margin:0}}
 .admin-head{{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}}.admin-head p{{color:#9db0c2;margin:4px 0 0}}
 .admin-warn{{margin:16px 0;padding:12px 16px;border:1px solid #8a6d1f;background:#1f1a0b;border-radius:12px;color:#f3d98b;font-size:14px;line-height:1.5}}
 .admin-tools{{display:flex;gap:10px;margin:14px 0;flex-wrap:wrap}}
@@ -6265,7 +6265,7 @@ table.fleet input,table.fleet select{{width:84px;padding:6px 8px;border-radius:8
 table.fleet input.wide{{width:200px}}table.fleet select.cat{{width:130px}}table.fleet input[type=checkbox]{{width:auto}}
 table.fleet tr.specs td{{background:#0a1522;white-space:normal}}.specgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 14px;padding:4px 0}}
 .specgrid label{{display:grid;gap:3px;font-size:12px;color:#9db0c2}}.specgrid input,.specgrid select{{width:100%}}
-.src{{color:#9db0c2;font-size:12px}}.src.manual{{color:#86efac}}.src.stale{{color:#fbbf24}}.src.hidden{{color:#fca5a5}}
+.src,.slugline{{color:#9db0c2;font-size:12px}}.src.manual{{color:#86efac}}.src.stale{{color:#fbbf24}}.src.hidden{{color:#fca5a5}}
 .rowerr{{color:#fca5a5;font-size:12px;white-space:normal;max-width:260px}}.btn.sm{{padding:6px 10px;font-size:13px}}.btn.danger{{border-color:#7f1d1d;color:#fca5a5}}
 button.expand{{background:none;border:0;color:#9db0c2;cursor:pointer;font-size:16px;padding:0 6px}}
 .newcar{{margin:18px 0;padding:14px;border:1px dashed #26384a;border-radius:12px;display:grid;gap:10px;max-width:520px}}.newcar input{{padding:8px 10px;border-radius:8px;border:1px solid #26384a;background:#0d1826;color:#edf6fc}}

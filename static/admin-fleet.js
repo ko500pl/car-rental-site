@@ -191,4 +191,208 @@
   /* ── UI (მხოლოდ გვერდზე) ──────────────────────────────────────────── */
   var root = document.getElementById('fleet-admin');
   if (!root) return;
+
+  var SDK = 'https://www.gstatic.com/firebasejs/10.12.5/';
+  var WARN = 'ტელეფონის შემდეგი გამოქვეყნება (12 სთ-ში ერთხელ, გახსნილი აპიდან) ხელით ჩასწორებულ ფასს გადაწერს.';
+  var L = cfg.labels || {};
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function note(t, c) { root.innerHTML = '<div class="admin-note ' + (c || '') + '">' + esc(t) + '</div>'; }
+  if (!cfg.firebase || !cfg.firebase.apiKey) { note('Firebase-ის კონფიგურაცია აკლია.', 'error'); return; }
+
+  Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')])
+    .then(function (m) {
+      var app = m[0].initializeApp(cfg.firebase), A = m[1], D = m[2];
+      var auth = A.getAuth(app), db = D.getFirestore(app);
+      var F = { serverTimestamp: D.serverTimestamp, deleteField: D.deleteField };
+      var rows = [];
+
+      function login(err) {
+        root.innerHTML =
+          '<section class="admin-login"><h1>ავტოპარკი — ფასები და ჩვენება</h1>' +
+          '<p>შედით ადმინისტრატორის ანგარიშით (ტელეფონის app@rentup.ge ან Firebase-ში დამატებული).</p>' +
+          '<button class="btn" id="fa-google" type="button">Google-ით შესვლა</button>' +
+          '<form id="fa-email"><input name="email" type="email" placeholder="ელფოსტა" required autocomplete="username">' +
+          '<input name="password" type="password" placeholder="პაროლი" required autocomplete="current-password">' +
+          '<button class="btn ghost" type="submit">ელფოსტით შესვლა</button></form>' +
+          (err ? '<div class="admin-note error">' + esc(err) + '</div>' : '') + '</section>';
+        root.querySelector('#fa-google').onclick = function () {
+          var provider = new A.GoogleAuthProvider();
+          A.signInWithPopup(auth, provider).catch(function (e) {
+            if (/popup/i.test(e && e.code || '')) return A.signInWithRedirect(auth, provider).catch(function (e2) { login(errorText(e2)); });
+            login(errorText(e));
+          });
+        };
+        root.querySelector('#fa-email').onsubmit = function (ev) {
+          ev.preventDefault();
+          var f = ev.target;
+          A.signInWithEmailAndPassword(auth, f.email.value, f.password.value).catch(function (e) { login(errorText(e)); });
+        };
+      }
+
+      A.onAuthStateChanged(auth, function (user) { if (user) shell(user); else login(); });
+
+      function shell(user) {
+        root.innerHTML =
+          '<header class="admin-head"><div><h1>ავტოპარკი — ფასები და ჩვენება</h1><p>' + esc(user.email || '') + '</p></div>' +
+          '<div class="admin-tools"><button class="btn ghost" id="fa-refresh" type="button">განახლება</button>' +
+          '<button class="btn ghost" id="fa-out" type="button">გასვლა</button></div></header>' +
+          '<div class="admin-warn">⚠ ' + esc(WARN) + '</div>' +
+          '<div id="fa-list">იტვირთება…</div>' +
+          '<div class="admin-tools"><button class="btn" data-new type="button">+ ახალი მანქანა</button></div><div id="fa-new"></div>';
+        root.querySelector('#fa-out').onclick = function () { A.signOut(auth); };
+        root.querySelector('#fa-refresh').onclick = load;
+        root.querySelector('[data-new]').onclick = newCarForm;
+        load();
+      }
+
+      function load() {
+        var box = root.querySelector('#fa-list');
+        D.getDocs(D.collection(db, 'fleet')).then(function (snap) {
+          var docs = [];
+          snap.forEach(function (d) { docs.push(Object.assign({ _slug: d.id }, normalize(d.data()))); });
+          rows = mergeRows(cfg.cars || [], docs, Date.now());
+          draw();
+        }).catch(function (e) { box.innerHTML = '<div class="admin-note error">' + esc(errorText(e)) + '</div>'; });
+      }
+
+      /* SDK-ის Timestamp → ISO სტრიქონი, რომ manual()/sourceLabel იგივე იყოს, რაც საიტზე. */
+      function normalize(data) {
+        var out = {};
+        Object.keys(data || {}).forEach(function (k) {
+          var v = data[k];
+          if (v && typeof v.toDate === 'function') v = v.toDate().toISOString();
+          else if (v && typeof v.seconds === 'number') v = new Date(v.seconds * 1000).toISOString();
+          out[k] = v;
+        });
+        return out;
+      }
+
+      function selectHtml(name, table, value, blank) {
+        var h = '<select name="' + name + '"><option value="">' + esc(blank || '—') + '</option>';
+        Object.keys(table || {}).forEach(function (k) {
+          h += '<option value="' + esc(k) + '"' + (k === value ? ' selected' : '') + '>' + esc(table[k]) + '</option>';
+        });
+        return h + '</select>';
+      }
+      function numInput(name, value, extra) {
+        return '<input name="' + name + '" type="number" min="0" step="any" value="' + (value === null || value === undefined ? '' : esc(value)) + '"' + (extra || '') + '>';
+      }
+
+      function rowHtml(r) {
+        var srcCls = 'src ' + r.source + (r.stale ? ' stale' : '') + (r.retired ? ' hidden' : '');
+        return '<tr data-slug="' + esc(r.slug) + '">' +
+          '<td><button class="expand" type="button" data-expand title="მახასიათებლები">▸</button> <b>' + esc(r.name) + '</b><br><small class="slugline">' + esc(r.slug) + '</small></td>' +
+          '<td><span class="' + srcCls + '">' + esc(sourceLabel(r)) + '</span></td>' +
+          '<td>' + numInput('p1', r.p1 || '') + '</td><td>' + numInput('p7', r.p7 || '') + '</td><td>' + numInput('p30', r.p30 || '') + '</td>' +
+          '<td>' + numInput('dep', r.dep) + '</td><td>' + numInput('units', r.units, ' step="1"') + '</td>' +
+          '<td>' + selectHtml('cat', cfg.cats, r.cat, 'სხვა').replace('<select', '<select class="cat"') + '</td>' +
+          '<td><input name="shown" type="checkbox"' + (r.retired ? '' : ' checked') + '></td>' +
+          '<td><button class="btn sm" type="button" data-save>შენახვა</button> ' +
+          (r.hasDoc ? '<button class="btn sm ghost danger" type="button" data-remove title="ხელით ჩანაწერის წაშლა — საიტი YAML-ზე/ტელეფონზე ბრუნდება">↩</button>' : '') +
+          '<div class="rowerr" data-err></div></td></tr>' +
+          '<tr class="specs" data-specs="' + esc(r.slug) + '" hidden><td colspan="10"><div class="specgrid">' +
+          '<label>სახელი<input name="name" class="wide" value="' + esc(r.name) + '"></label>' +
+          '<label>' + esc(L.year || 'წელი') + numInput('year', r.year, ' step="1"') + '</label>' +
+          '<label>' + esc(L.seats || 'ადგილი') + numInput('seats', r.seats, ' step="1"') + '</label>' +
+          '<label>' + esc(L.bags || 'ჩემოდანი') + numInput('bags', r.bags, ' step="1"') + '</label>' +
+          '<label>' + esc(L.clear || 'კლირენსი (მმ)') + numInput('clear', r.clear, ' step="1"') + '</label>' +
+          '<label>' + esc(L.engine || 'ძრავი (ლ)') + numInput('engine', r.engine) + '</label>' +
+          '<label>' + esc(L.gear || 'გადაცემათა კოლოფი') + selectHtml('gear', (cfg.specs || {}).gear, r.gear) + '</label>' +
+          '<label>' + esc(L.fuel || 'საწვავი') + selectHtml('fuel', (cfg.specs || {}).fuel, r.fuel) + '</label>' +
+          '<label>' + esc(L.drive || 'წამყვანი') + selectHtml('drive', (cfg.specs || {}).drive, r.drive) + '</label>' +
+          '<label data-l100>' + esc(L.l100 || 'ხარჯი ლ/100 კმ') + numInput('l100', r.l100) + '</label>' +
+          '<label data-range' + (r.fuel === 'electric' ? '' : ' hidden') + '>' + esc(L.range || 'გარბენი დატენვაზე (კმ)') + numInput('range', r.range, ' step="1"') + '</label>' +
+          '</div></td></tr>';
+      }
+
+      function draw() {
+        var box = root.querySelector('#fa-list');
+        box.innerHTML = '<div class="fleet-wrap"><table class="fleet"><thead><tr>' +
+          '<th>მანქანა</th><th>წყარო</th><th>1–6 დღე</th><th>7–29</th><th>30+</th><th>დეპ.</th><th>' + esc(L.units || 'ერთ.') + '</th><th>კატეგორია</th><th>საიტზე</th><th></th>' +
+          '</tr></thead><tbody>' + rows.map(rowHtml).join('') + '</tbody></table></div>';
+        rows.forEach(bind);
+      }
+
+      function rowOf(slug) { return rows.filter(function (r) { return r.slug === slug; })[0]; }
+      function trOf(slug) { return root.querySelector('tr[data-slug="' + slug + '"]'); }
+      function specsOf(slug) { return root.querySelector('tr[data-specs="' + slug + '"]'); }
+
+      function readForm(slug) {
+        var tr = trOf(slug), sp = specsOf(slug), form = {};
+        ['p1', 'p7', 'p30', 'dep', 'units', 'cat'].forEach(function (k) { form[k] = tr.querySelector('[name="' + k + '"]').value; });
+        form.shown = tr.querySelector('[name="shown"]').checked;
+        ['name'].concat(SPEC_KEYS).forEach(function (k) { var el = sp.querySelector('[name="' + k + '"]'); form[k] = el ? el.value : ''; });
+        return form;
+      }
+
+      function bind(r) {
+        var tr = trOf(r.slug), sp = specsOf(r.slug);
+        if (!tr) return;
+        tr.querySelector('[data-expand]').onclick = function () { sp.hidden = !sp.hidden; this.textContent = sp.hidden ? '▸' : '▾'; };
+        sp.querySelector('[name="fuel"]').onchange = function () { sp.querySelector('[data-range]').hidden = this.value !== 'electric'; };
+        tr.querySelector('[data-save]').onclick = function () { save(r.slug, this); };
+        var rm = tr.querySelector('[data-remove]');
+        if (rm) rm.onclick = function () { remove(r.slug, this); };
+      }
+
+      function save(slug, button) {
+        var row = rowOf(slug), err = trOf(slug).querySelector('[data-err]');
+        var p = buildPayload(readForm(slug), row, F);
+        err.textContent = p.error || '';
+        if (p.error) return;
+        button.disabled = true;
+        D.setDoc(D.doc(db, 'fleet', slug), p.fields, { merge: true }).then(function () {
+          button.disabled = false; button.textContent = '✓';
+          setTimeout(function () { button.textContent = 'შენახვა'; }, 2000);
+          var src = trOf(slug).querySelector('.src');
+          src.className = 'src manual' + (p.fields.retired ? ' hidden' : '');
+          src.textContent = 'ხელით · ახლა' + (p.fields.retired ? ' · დამალული' : '');
+          row.hasDoc = true; row.source = 'manual'; row.retired = p.fields.retired;
+          row.p1 = p.fields.p1; row.p7 = p.fields.p7; row.p30 = p.fields.p30; row.dep = p.fields.dep; row.units = p.fields.units;
+          if (!trOf(slug).querySelector('[data-remove]')) { load(); }
+        }).catch(function (e) { button.disabled = false; err.textContent = errorText(e); });
+      }
+
+      function remove(slug, button) {
+        if (!window.confirm('ხელით ჩანაწერი წაიშლება. საიტი YAML-ზე, ტელეფონი — შემდეგ გამოქვეყნებაზე. გაგრძელება?')) return;
+        button.disabled = true;
+        D.deleteDoc(D.doc(db, 'fleet', slug)).then(load)
+          .catch(function (e) { button.disabled = false; trOf(slug).querySelector('[data-err]').textContent = errorText(e); });
+      }
+
+      function newCarForm() {
+        var box = root.querySelector('#fa-new');
+        box.innerHTML = '<form class="newcar"><label>სახელი (ლათინურად, მაგ. Kia EV6)<br><input name="newname" required></label>' +
+          '<label>მისამართი საიტზე (slug)<br><input name="newslug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>' +
+          '<div class="rowerr" data-err></div><div><button class="btn" type="submit" data-create>დამატება</button> ' +
+          '<button class="btn ghost" type="button" data-cancel>გაუქმება</button></div></form>';
+        var f = box.querySelector('form');
+        f.newname.oninput = function () { f.newslug.value = slugify(this.value); };
+        f.querySelector('[data-cancel]').onclick = function () { box.innerHTML = ''; };
+        f.onsubmit = function (ev) {
+          ev.preventDefault();
+          var slug = f.newslug.value.trim();
+          var e = slugError(slug, new Set(rows.map(function (r) { return r.slug; })));
+          f.querySelector('[data-err]').textContent = e;
+          if (e) return;
+          /* ჯერ მხოლოდ რიგი ჩნდება; Firestore-ში „შენახვა"-ზე იწერება — ფასის გარეშე
+             მანქანა საიტზე უფასოდ არ უნდა გამოჩნდეს. */
+          rows.push({ slug: slug, name: f.newname.value.trim() || slug, cat: '', p1: 0, p7: 0, p30: 0, dep: 0, units: 1,
+                      retired: false, source: 'yaml', at: null, stale: false, hasDoc: false, inYaml: false,
+                      year: null, seats: null, bags: null, clear: null, engine: null, gear: null, fuel: null, drive: null, l100: null, range: null });
+          box.innerHTML = '';
+          draw();
+          var tr = trOf(slug);
+          tr.querySelector('.src').textContent = 'ახალი — ჯერ არ შენახულა';
+          tr.scrollIntoView({ block: 'center' });
+          tr.querySelector('[name="p1"]').focus();
+        };
+      }
+    })
+    .catch(function (e) { note('Firebase ვერ ჩაიტვირთა: ' + (e && e.message ? e.message : e), 'error'); });
 })();
