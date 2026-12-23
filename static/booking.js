@@ -558,9 +558,22 @@
      ფასი და `free` მასზე რჩება, updatedAt ახალია, ამიტომ სიახლე მას ვერ
      დაიჭერს. ასეთი დოკუმენტი არარსებულია: ჩაშენებული ფასი უცვლელი რჩება,
      კალენდარი კი არაფერს ამბობს. */
+  /* პატრონის ხელი: admin/fleet.html webAt-სა და updatedAt-ს ერთ სერვერულ
+     დროზე წერს. ტელეფონი მხოლოდ updatedAt-ს წერს და webAt-ს არასოდეს —
+     ანუ webAt ≥ updatedAt ნიშნავს, რომ ბოლო ხელი პატრონისაა და ეს ფასი
+     YAML-ის მსგავსად მუდმივია: არ ლპება, სანამ ტელეფონი არ გადაწერს ან
+     პატრონი არ შეცვლის. ტელეფონის გადაწერის მერე webAt ძველია და 72
+     საათის წესი ისევ მოქმედებს. (იგივე ფუნქცია catalogue.js-შიც.) */
+  function manual(doc) {
+    if (!doc || !doc.webAt) return false;
+    var w = Date.parse(doc.webAt), u = Date.parse(doc.updatedAt);
+    return isFinite(w) && isFinite(u) && w >= u;
+  }
+
   function freshDoc(doc){
     if (!doc || !doc.updatedAt) return false;
     if (doc.retired) return false;
+    if (manual(doc)) return true;
     var t = Date.parse(doc.updatedAt);
     return isFinite(t) && (Date.now() - t) < TRUST_MS;
   }

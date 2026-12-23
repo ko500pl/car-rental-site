@@ -454,6 +454,38 @@ test('ბადის გარეშე გვერდზეც (მანქ�
   assert.strictEqual(slot(r, 'p1').innerHTML, '100 ₾ · ≈ $40 <small>/ დღე</small>');
 });
 
+/* ── 17–19: ხელით ჩაწერილი დოკუმენტი (webAt ≥ updatedAt) არ ლპება ────────
+   პატრონის ხელით დაწერილი ფასი YAML-ის მსგავსად მუდმივია — სანამ ტელეფონი
+   არ გადაწერს (ის მხოლოდ updatedAt-ს წერს, webAt ძველი რჩება) ან პატრონი
+   თვითონ არ შეცვლის. retired მაინც მალავს. */
+const OLD5D = new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString();
+const OLD6D = new Date(Date.now() - 6 * 24 * 3600 * 1000).toISOString();
+
+test('ხელით ჩაწერილი ფასი 72 საათის მერეც ბარათსა და ფორმას ეძლევა', async () => {
+  const r = await run([
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 120, updatedAt: OLD5D, webAt: OLD5D }),
+    fsDocOf('audi-q5', { name: 'Audi Q5', p1: 130, cat: 'suv', updatedAt: OLD5D, webAt: OLD5D }),
+  ], { staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') });
+  assert.strictEqual(slot(r, 'p1').innerHTML, '120 ₾ · ≈ $50 <small>/ დღე</small>');
+  assert.strictEqual(r.cfg.cars['hyundai-tucson'].p1, 120);
+  assert.ok(r.grids.suv.html.includes('130 ₾'), 'ხელით დამატებული მანქანის ბარათი ფასიანია');
+});
+
+test('ტელეფონმა გადაწერა — ხელის ნიშანი აღარ მოქმედებს, ძველი ფასი არ ენდობა', async () => {
+  const r = await run([
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 120, updatedAt: OLD5D, webAt: OLD6D }),
+  ], { staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') });
+  assert.strictEqual(slot(r, 'p1').innerHTML, '130 ₾ · ≈ $50 <small>/ დღე</small>');
+  assert.strictEqual(r.cfg.cars['hyundai-tucson'], undefined);
+});
+
+test('დამალული ხელით — retired ხელის ნიშანზე მაღლა დგას', async () => {
+  const r = await run([
+    fsDocOf('audi-q5', { name: 'Audi Q5', p1: 130, cat: 'suv', retired: true, updatedAt: NOW, webAt: NOW }),
+  ]);
+  assert.strictEqual(r.grids.suv.html, '');
+});
+
 (async function () {
   let failed = 0;
   for (const [name, fn] of tests) {

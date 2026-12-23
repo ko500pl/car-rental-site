@@ -114,9 +114,22 @@
      ყოფილა" ერთნაირად გამოიყურება), მასზე ძველი ფასი რჩება და updatedAt
      ახალია — სიახლის შემოწმება მას გაატარებდა. ამიტომ ორივე კითხვას ის
      აჩერებს. */
+  /* პატრონის ხელი: admin/fleet.html webAt-სა და updatedAt-ს ერთ სერვერულ
+     დროზე წერს. ტელეფონი მხოლოდ updatedAt-ს წერს და webAt-ს არასოდეს —
+     ანუ webAt ≥ updatedAt ნიშნავს, რომ ბოლო ხელი პატრონისაა და ეს ფასი
+     YAML-ის მსგავსად მუდმივია: არ ლპება, სანამ ტელეფონი არ გადაწერს ან
+     პატრონი არ შეცვლის. ტელეფონის გადაწერის მერე webAt ძველია და 72
+     საათის წესი ისევ მოქმედებს. (იგივე ფუნქცია booking.js-შიც.) */
+  function manual(doc) {
+    if (!doc || !doc.webAt) return false;
+    var w = Date.parse(doc.webAt), u = Date.parse(doc.updatedAt);
+    return isFinite(w) && isFinite(u) && w >= u;
+  }
+
   function fresh(doc, maxAgeMs) {
     if (!doc || !doc.updatedAt) return false;
     if (doc.retired) return false;
+    if (manual(doc)) return true;
     var t = Date.parse(doc.updatedAt);
     return isFinite(t) && (Date.now() - t) < maxAgeMs;
   }

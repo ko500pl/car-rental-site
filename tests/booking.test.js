@@ -397,6 +397,28 @@ test("ნდობის ფანჯრის გარეთ მყოფი �
   assert.strictEqual(doc.dailyRateGel, 100);
 });
 
+test("ხელით ჩაწერილი 100 საათის ფასი 'live'-ია", async () => {
+  // 31. webAt ≥ updatedAt — პატრონის ხელი; ასეთი ფასი არ ლპება.
+  const r = await start({ fleet: Object.assign(LIVE_FLEET(), { updatedAt: ago(100 * HOUR), webAt: ago(100 * HOUR) }), fetchAfter: 500 });
+  r.submit();
+  await r.advance(500);
+  // ფასი 100-დან 150-ზე შეიცვალა — პირველი დაჭერა ჩერდება (ტესტი 1), მეორე წერს.
+  assert.ok(r.root.quote.textContent.includes('150 ₾'), r.root.quote.textContent);
+  r.submit();
+  await settle();
+  const doc = r.docs()[0];
+  assert.strictEqual(doc.priceSource, 'live');
+  assert.strictEqual(doc.dailyRateGel, 150);
+});
+
+test("ტელეფონმა გადაწერა ხელის ფასი — 100 საათის დოკუმენტი 'built'-ია", async () => {
+  // 32. webAt < updatedAt — ტელეფონმა გადაწერა, ნიშანი აღარ მოქმედებს.
+  const r = await start({ fleet: Object.assign(LIVE_FLEET(), { updatedAt: ago(100 * HOUR), webAt: ago(120 * HOUR) }), fetchAfter: 500 });
+  r.submit();
+  await r.advance(500);
+  assert.strictEqual(r.docs()[0].priceSource, 'built');
+});
+
 test('„გაგზავნა" ორჯერ ტრანსპორტის შეცდომის შემდეგ ერთ ჯავშანს ქმნის', async () => {
   // 7. სერვერმა ჩანაწერი მიიღო, პასუხი კი გზაში დაიკარგა. ფორმა სავსე
   // რჩება, კლიენტი ხელახლა აჭერს — და ახალი ჯავშანი არ უნდა შეიქმნას.
