@@ -284,7 +284,6 @@ class LiveCatalogueWiringTests(unittest.TestCase):
     def test_home_teaser_is_not_a_live_grid(self):
         html = build.render_static_page("en", "index")
         self.assertNotIn("data-live-catalogue", html)
-        self.assertNotIn("catalogue.js", html)
 
     def test_catalogue_cfg_speaks_every_language(self):
         for lang in build.LANGS:
@@ -293,3 +292,20 @@ class LiveCatalogueWiringTests(unittest.TestCase):
             self.assertTrue(cfg["book"])
             self.assertTrue(cfg["v"].get("automatic"), lang)
             self.assertTrue(cfg["u"].get("day"), lang)
+
+    def test_static_prices_are_marked_for_the_live_overlay(self):
+        """catalogue.js rewrites every `data-price-of` node from the phone's
+        fresh fleet document, so a YAML card and the booking form never show
+        two different prices for one car."""
+        slug = next(iter(build.CARS))
+        fleet = build.render_static_page("en", "fleet")
+        self.assertIn(f'data-price-of="{slug}" data-price-key="p1"', fleet)
+        self.assertIn(f'data-price-of="{slug}" data-price-key="tiers"', fleet)
+        home = build.render_static_page("en", "index")
+        self.assertIn('data-price-key="p1"', home)
+        self.assertIn("window.FH_CAT=", home)
+        self.assertIn("catalogue", home)
+        car = build.render_car("en", slug, build.CARS[slug])
+        for key in ("p1", "p7", "p30", "dep"):
+            self.assertIn(f'data-price-of="{slug}" data-price-key="{key}"', car)
+        self.assertIn("window.FH_CAT=", car)

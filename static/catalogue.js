@@ -71,7 +71,11 @@
   document.querySelectorAll('[data-live-catalogue]').forEach(function (el) {
     grids[el.getAttribute('data-live-catalogue') || ''] = el;
   });
-  if (!Object.keys(grids).length) return;
+  /* მეორე საქმე: build.py-ს ფასის კვანძები (`data-price-of` / `data-price-key`)
+     სტატიკურ ბარათებზე და მანქანის გვერდზე — ქვემოთ, overlay(). ბადის
+     გარეშე გვერდზეც (მთავარი, მანქანის გვერდი) სწორედ ესენი გვჭირდება. */
+  var hasPriceNodes = document.querySelectorAll('[data-price-of]').length > 0;
+  if (!Object.keys(grids).length && !hasPriceNodes) return;
 
   /* ორი რიცხვი, ორი კითხვა — იხ. ზემოთ. არ გააერთიანო: ერთი უსაფრთხოებაა,
      მეორე კომერცია. */
@@ -201,6 +205,50 @@
       esc(cat.book) + '</button></div></div></article>';
   }
 
+  /* ── სტატიკური ბარათის ფასი ცოცხალ დოკუმენტს მიჰყვება ─────────────────
+     YAML-ში ჩაწერილ მანქანას ბარათი და გვერდი deploy-ის დღის ფასით აქვს
+     დაბეჭდილი. ფორმა კი იმავე მანქანაზე აპის ფასს ითვლის (booking.js,
+     72 საათი). ანუ ბარათი „130 ₾"-ს წერდა, ფორმა — „100 ₾"-ს: ერთ გვერდზე
+     ორი ფასი, და კლიენტი ამას ვერ ხსნის.
+
+     build.py ყველა ფასის კვანძს `data-price-of="<slug>"`-ით და
+     `data-price-key`-ით ნიშნავს: ბარათის ფასი (p1), ვადიანი ხაზი (tiers),
+     მანქანის გვერდის ცხრილი (p1/p7/p30/dep). აქ იგივე წესებით იწერება,
+     რომლითაც booking.js FH_CFG.cars-ს ავსებს — იგივე ფანჯარა (72 სთ),
+     იგივე ჯაჭვი p7→p1, p30→p7, და დეპოზიტი მხოლოდ მაშინ, თუ დოკუმენტს
+     დადებითი აქვს (ნულოვანი ჩაშენებულს ტოვებს). სხვა წესი ბარათსა და
+     ფორმას ისევ დააშორებდა. */
+  function overlay(d) {
+    var p1 = Number(d.p1) || 0;
+    if (!(p1 > 0)) return false;
+    var p7 = Number(d.p7) || p1;
+    var p30 = Number(d.p30) || p7;
+    var dep = Number(d.dep) || 0;
+    var tiers = (p7 !== p1 || p30 !== p1)
+      ? '7–29: ' + money(p7) + ' · 30+: ' + money(p30) : '';
+    var touched = false;
+    document.querySelectorAll('[data-price-of="' + d._slug + '"]').forEach(function (el) {
+      var key = el.getAttribute('data-price-key');
+      if (key === 'p1') el.innerHTML = esc(money(p1)) + ' <small>/ ' + esc(cat.u.day) + '</small>';
+      else if (key === 'tiers') el.textContent = tiers;
+      else if (key === 'p7') el.textContent = money(p7);
+      else if (key === 'p30') el.textContent = money(p30);
+      else if (key === 'dep') { if (dep > 0) el.textContent = money(dep); }
+      else return;
+      touched = true;
+    });
+    /* ანალიტიკა ბარათის data-price-ს კითხულობს — ისიც იმავე რიცხვს უნდა ამბობდეს. */
+    document.querySelectorAll('[data-car="' + d._slug + '"]').forEach(function (el) {
+      el.setAttribute('data-price', p1);
+    });
+    if (touched) {
+      cfg.cars = cfg.cars || {};
+      var prev = cfg.cars[d._slug] || {};
+      cfg.cars[d._slug] = { p1: p1, p7: p7, p30: p30, dep: dep || Number(prev.dep) || 0 };
+    }
+    return touched;
+  }
+
   /* ── გაშვება ───────────────────────────────────────────────────────── */
 
   /* რომელი მოდელები უკვე ხატია ამ გვერდზე. დუბლიკატი უარესია, ვიდრე
@@ -226,7 +274,12 @@
         /* `fleet/_probe` არის ნებართვის შემოწმება, რომელსაც სინქრონიზაცია
            წერს — მანქანა არ არის. */
         if (!d._slug || d._slug.charAt(0) === '_') return;
-        if (already[d._slug]) return;
+        if (already[d._slug]) {
+          /* საიტზე უკვე მდგომი მანქანა: ბარათი არ იხატება, ფასი კი
+             იმავე ფანჯრით იცვლება, რომლითაც ფორმაში. */
+          if (fresh(d, PRICE_TRUST_MS)) overlay(d);
+          return;
+        }
         if (!fresh(d, CARD_TRUST_MS)) return;
         /* ნულოვანი ფასი ბარათს უსარგებლოს ხდის — და უფრო საშიშია, ვიდრე
            ბარათის არქონა: „0 ₾ / დღე" შეთავაზებაა. */
@@ -234,7 +287,7 @@
         rows.push(d);
       });
 
-      if (!rows.length) return;
+      if (!rows.length || !Object.keys(grids).length) return;
 
       /* იაფიდან ძვირისკენ — იგივე რიგი, რაც სტატიკურ ბარათებს აქვთ. */
       rows.sort(function (a, b) { return (Number(a.p1) || 0) - (Number(b.p1) || 0); });

@@ -39,6 +39,7 @@ class El {
     this.parent = null;
   }
   getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'data-price') this.dataset.price = String(v); }
   insertAdjacentHTML(_where, html) { this.html += html; }
   closest(sel) {
     const key = sel.replace(/[[\]]/g, '');
@@ -51,7 +52,7 @@ class El {
   }
 }
 
-function makeDoc(grids, staticCars) {
+function makeDoc(grids, staticCars, priceSlots) {
   const all = [];
   const sections = {};
   Object.keys(grids).forEach(function (cat) {
@@ -68,12 +69,25 @@ function makeDoc(grids, staticCars) {
   const statics = (staticCars || []).map(function (slug) {
     return new El({ 'data-car': slug });
   });
+  // The price nodes build.py marks on a static card / car page:
+  // `data-price-of="<slug>" data-price-key="p1|p7|p30|dep|tiers"`.
+  const priceNodes = (priceSlots || []).map(function (slot) {
+    const el = new El({ 'data-price-of': slot.slug, 'data-price-key': slot.key });
+    el.innerHTML = slot.text || '';
+    el.textContent = slot.text || '';
+    return el;
+  });
   return {
     doc: {
       querySelector() { return null; },
       querySelectorAll(sel) {
         if (sel === '[data-live-catalogue]') return all;
         if (sel === '[data-car]') return statics;
+        if (sel === '[data-price-of]') return priceNodes;
+        let m = sel.match(/^\[data-price-of="([^"]+)"\]$/);
+        if (m) return priceNodes.filter(function (e) { return e.attrs['data-price-of'] === m[1]; });
+        m = sel.match(/^\[data-car="([^"]+)"\]$/);
+        if (m) return statics.filter(function (e) { return e.attrs['data-car'] === m[1]; });
         return [];
       },
       dispatchEvent() { return true; },
@@ -120,7 +134,7 @@ function run(documents, opts) {
   (opts.categories || ['economy', 'suv', 'business', '*']).forEach(function (c) {
     grids[c] = null;
   });
-  const built = makeDoc(grids, opts.staticCars);
+  const built = makeDoc(grids, opts.staticCars, opts.priceSlots);
   const cfg = { projectId: 'p', cars: {} };
 
   let fetched = null;
@@ -146,7 +160,9 @@ function run(documents, opts) {
   return new Promise(function (resolve) {
     setImmediate(function () {
       setImmediate(function () {
-        resolve({ grids: grids, cfg: cfg, sections: built.sections, url: fetched });
+        resolve({ grids: grids, cfg: cfg, sections: built.sections, url: fetched,
+                  statics: built.doc.querySelectorAll('[data-car]'),
+                  prices: built.doc.querySelectorAll('[data-price-of]') });
       });
     });
   });
@@ -381,6 +397,61 @@ test('იაფიდან ძვირისკენ', async () => {
     fsDocOf('a-car', { name: 'Acar', p1: 100, cat: 'suv', updatedAt: NOW }),
   ]);
   assert.ok(r.grids.suv.html.indexOf('Acar') < r.grids.suv.html.indexOf('Bcar'));
+});
+
+/* ── 13–16: სტატიკური ბარათის ფასი ცოცხალ დოკუმენტს მიჰყვება ──────────
+   YAML-ში ჩაწერილი მანქანის ბარათი deploy-ის დღის ფასს ბეჭდავდა, ფორმა კი
+   იმავე მანქანაზე აპის ფასს ითვლიდა — ერთ გვერდზე ორი ფასი. ბარათზე
+   ფასი იმავე 72-საათიანი ფანჯრით უნდა იცვლებოდეს, რომლითაც ფორმაში. */
+
+function slots(slug) {
+  return [
+    { slug: slug, key: 'p1', text: '130 ₾ · ≈ $50 <small>/ დღე</small>' },
+    { slug: slug, key: 'tiers', text: '7–29: 117 ₾ · ≈ $40 · 30+: 98 ₾ · ≈ $40' },
+    { slug: slug, key: 'p7', text: '117 ₾ · ≈ $40' },
+    { slug: slug, key: 'p30', text: '98 ₾ · ≈ $40' },
+    { slug: slug, key: 'dep', text: '600 ₾ · ≈ $230' },
+  ];
+}
+function slot(r, key) { return r.prices.filter(function (e) { return e.attrs['data-price-key'] === key; })[0]; }
+
+test('ახალი დოკუმენტი სტატიკური ბარათის ფასს ცვლის და ფორმასაც იმავეს აძლევს', async () => {
+  const r = await run([
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 100, p7: 90, p30: 80, dep: 500, updatedAt: NOW }),
+  ], { staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') });
+  assert.strictEqual(slot(r, 'p1').innerHTML, '100 ₾ · ≈ $40 <small>/ დღე</small>');
+  assert.strictEqual(slot(r, 'tiers').textContent, '7–29: 90 ₾ · ≈ $30 · 30+: 80 ₾ · ≈ $30');
+  assert.strictEqual(slot(r, 'p7').textContent, '90 ₾ · ≈ $30');
+  assert.strictEqual(slot(r, 'p30').textContent, '80 ₾ · ≈ $30');
+  assert.strictEqual(slot(r, 'dep').textContent, '500 ₾ · ≈ $190');
+  assert.strictEqual(r.statics[0].dataset.price, '100', 'ანალიტიკის data-price-იც');
+  assert.deepStrictEqual({ ...r.cfg.cars["hyundai-tucson"] }, { p1: 100, p7: 90, p30: 80, dep: 500 });
+  assert.ok(!r.grids.economy.html.includes('Tucson') && !r.grids['*'].html.includes('Tucson'), 'ბარათი არ დუბლირდება');
+});
+
+test('ნულოვანი დეპოზიტი ბარათზე ჩაშენებულს არ შლის — ფორმაც ასე იქცევა', async () => {
+  const r = await run([
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 100, p7: 100, p30: 100, dep: 0, updatedAt: NOW }),
+  ], { staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') });
+  assert.strictEqual(slot(r, 'dep').textContent, '600 ₾ · ≈ $230');
+  assert.strictEqual(slot(r, 'tiers').textContent, '', 'ერთი ფასი — ვადიანი ხაზი ცარიელდება');
+});
+
+test('72 საათზე ძველი დოკუმენტი სტატიკურ ბარათს არ ეხება', async () => {
+  const fourDays = new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString();
+  const r = await run([
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 100, updatedAt: fourDays }),
+  ], { staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') });
+  assert.strictEqual(slot(r, 'p1').innerHTML, '130 ₾ · ≈ $50 <small>/ დღე</small>');
+  assert.strictEqual(r.cfg.cars['hyundai-tucson'], undefined);
+});
+
+test('ბადის გარეშე გვერდზეც (მანქანის გვერდი, მთავარი) ფასი იცვლება', async () => {
+  const r = await run([
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 100, updatedAt: NOW }),
+  ], { categories: [], staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') });
+  assert.ok(r.url, 'უნდა წაიკითხოს');
+  assert.strictEqual(slot(r, 'p1').innerHTML, '100 ₾ · ≈ $40 <small>/ დღე</small>');
 });
 
 (async function () {

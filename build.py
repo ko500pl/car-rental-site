@@ -695,16 +695,23 @@ def cars_grid(category, lang, limit=None, live=False):
         unit = SPECS["units"]["day"][lang]
         p7 = c.get("price_7_29")
         p30 = c.get("price_30")
+        # `data-price-of` / `data-price-key`: catalogue.js rewrites these in
+        # the browser when the phone has published a fresh price for this
+        # slug, so the card never says one number while the form quotes another.
+        # Printed even when there are no tiers today: the live doc may have some.
         tiers = ""
         if p7 and p30:
-            tiers = (f'<p class="tiers">7–29: {E(money(p7))} · 30+: {E(money(p30))}</p>')
+            tiers = (f'<p class="tiers" data-price-of="{E(slug)}" data-price-key="tiers">'
+                     f'7–29: {E(money(p7))} · 30+: {E(money(p30))}</p>')
+        else:
+            tiers = f'<p class="tiers" data-price-of="{E(slug)}" data-price-key="tiers"></p>'
         brand, _, model = L["name"].partition(" ")
         out.append(
             f'<article class="car" data-analytics-car data-car="{E(slug)}" '
             f'data-car-name="{E(L["name"])}" data-brand="{E(brand)}" '
             f'data-model="{E(model)}" data-price="{E(c["price_1_6"])}">{ph}<div class="in">'
             f'<div class="trow"><h3><a href="{car_url(lang, slug, False)}">{E(L["name"])}</a></h3>'
-            f'<span class="p">{E(money(c["price_1_6"]))} <small>/ {E(unit)}</small></span></div>'
+            f'<span class="p" data-price-of="{E(slug)}" data-price-key="p1">{E(money(c["price_1_6"]))} <small>/ {E(unit)}</small></span></div>'
             f'<p class="sub">{E(L.get("summary", ""))}</p>'
             + (f'<p class="meta">{feats}</p>' if feats else "")
             + tiers +
@@ -1333,7 +1340,10 @@ def shell(lang, current, head, body, depth, tail=""):
         # The live catalogue only has somewhere to draw on the fleet page,
         # which is the one page with a grid per category and a catch-all
         # section. Shipping it elsewhere would be a fetch that renders nothing.
-        _needs_catalogue = current == "fleet"
+        # …and on the home page, whose three-card teaser prints prices that
+        # the phone may have changed since the last deploy. The script draws
+        # no new cards there (no live grid); it only corrects the numbers.
+        _needs_catalogue = current in ("fleet", "index")
         fb = (f'\n<script>window.FH_CFG={J(cfg)};</script>'
               + (f'\n<script>window.FH_CAT={J(catalogue_cfg(lang))};</script>'
                  if _needs_catalogue else "")
@@ -1767,11 +1777,15 @@ def render_car(lang, slug, c):
             v = f'{v} {SPECS["units"]["mm"][lang]}'
         rows.append(f'<tr><th scope="row">{E(spec_label(k, lang))}</th><td>{E(v)}</td></tr>')
 
+    # The price table and the hero price are live: catalogue.js rewrites any
+    # `data-price-of` node when the phone has published this slug within 72h.
+    _live_key = {"price_1_6": "p1", "price_7_29": "p7", "price_30": "p30"}
     prices = "".join(
-        f'<tr><th scope="row">{E(spec_label(k, lang))}</th><td>{E(money(c[k]))}</td></tr>'
+        f'<tr><th scope="row">{E(spec_label(k, lang))}</th>'
+        f'<td data-price-of="{E(slug)}" data-price-key="{_live_key[k]}">{E(money(c[k]))}</td></tr>'
         for k in ("price_1_6", "price_7_29", "price_30") if c.get(k))
     prices += (f'<tr><th scope="row">{E(spec_label("deposit", lang))}</th>'
-               f'<td>{E(money(c["deposit"]))}</td></tr>')
+               f'<td data-price-of="{E(slug)}" data-price-key="dep">{E(money(c["deposit"]))}</td></tr>')
     prices += (f'<tr><th scope="row">{E(SURCHARGE_LABEL[lang])}</th>'
                f'<td>{E(surcharge_fmt(SURCHARGE_SHORT[lang], lang))}</td></tr>')
 
@@ -1785,7 +1799,7 @@ def render_car(lang, slug, c):
 <section class="sec"><div class="wrap"><div class="cardetail">
 <div class="gal">{main_img}{gal}</div>
 <div>
-<div class="pricebox"><span class="big">{E(money(c['price_1_6']))} <small>/ {E(SPECS['units']['day'][lang])}</small></span></div>
+<div class="pricebox"><span class="big" data-price-of="{E(slug)}" data-price-key="p1">{E(money(c['price_1_6']))} <small>/ {E(SPECS['units']['day'][lang])}</small></span></div>
 {surcharge_note_html(lang)}
 <div class="tbl-wrap"><table class="spec"><tbody>{"".join(rows)}</tbody></table></div>
 <div class="tbl-wrap"><table class="spec"><caption>{E(u['ui']['price_table'])}</caption><tbody>{prices}</tbody></table></div>

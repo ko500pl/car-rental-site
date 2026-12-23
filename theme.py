@@ -2369,6 +2369,7 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 .trow .tag{{flex:0 0 auto}}
 .meta{{margin:0;font-size:13px;color:var(--ink-2)}}
 .tiers{{margin:0;font-size:13px;color:var(--ink-2)}}
+.tiers:empty{{display:none}}
 .btns{{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}}
 .btn.sm{{min-height:36px;padding:7px 13px;font-size:13px;border-radius:10px}}
 .car .in{{display:flex;flex-direction:column;gap:6px}}
