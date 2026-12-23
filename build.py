@@ -6185,6 +6185,94 @@ body{{background:#07101a;color:#edf6fc}}#booking-admin{{width:min(1100px,94%);ma
 <main id="booking-admin"></main><script>window.FH_ADMIN_CFG={J(cfg)};</script><script type="module" src="{ASSET["admin_bookings"]}"></script></body></html>'''
 
 
+def fleet_admin_cfg():
+    """What `admin/fleet.html` needs: the public Firebase web config, the YAML
+    fleet (so a car with a page and a car that exists only in Firestore sit in
+    one table), and the code→word tables for the selects. The codes are the
+    phone's contract (`fleet_publisher.dart`); the words are `specs.yml`'s."""
+    def num(v, default=0):
+        try:
+            return int(float(v))
+        except (TypeError, ValueError):
+            return default
+
+    def label(key, fallback):
+        entry = SPECS["labels"].get(key) or {}
+        return entry.get("ka") or entry.get("en") or fallback
+
+    values = SPECS["values"]
+    gear_codes = ("automatic", "manual")
+    drive_codes = ("fwd", "rwd", "awd", "4wd")
+
+    def words(codes):
+        return {k: (values.get(k) or {}).get("ka") or (values.get(k) or {}).get("en") or k
+                for k in codes if k in values}
+
+    return {
+        "firebase": {k: AUTH.get(k, "") for k in ("apiKey", "authDomain", "projectId",
+                                                  "storageBucket", "messagingSenderId", "appId")},
+        "cars": [{
+            "slug": slug,
+            "name": c["ka"]["name"],
+            "cat": c["category"],
+            "p1": num(c.get("price_1_6")),
+            "p7": num(c.get("price_7_29")),
+            "p30": num(c.get("price_30")),
+            "dep": num(c.get("deposit")),
+        } for slug, c in CARS.items()],
+        "cats": {c["key"]: c["ka"] for c in CATS},
+        "specs": {
+            "gear": words(gear_codes),
+            "drive": words(drive_codes),
+            "fuel": words([k for k in values if k not in gear_codes + drive_codes]),
+        },
+        "labels": {
+            "year": label("years", "წელი"),
+            "seats": label("seats", "ადგილი"),
+            "bags": label("luggage", "ჩემოდანი"),
+            "clear": label("clearance", "კლირენსი (მმ)"),
+            "engine": label("engine", "ძრავი (ლ)"),
+            "gear": label("transmission", "გადაცემათა კოლოფი"),
+            "fuel": "საწვავი",
+            "drive": label("drive", "წამყვანი"),
+            "l100": label("fuel_100km", "ხარჯი ლ/100 კმ"),
+            "range": label("range", "გარბენი დატენვაზე (კმ)"),
+            "units": "ერთეული",
+        },
+    }
+
+
+def render_fleet_admin():
+    """`admin/fleet.html` — prices, deposit, specs and show/hide, edited by hand
+    straight into Firestore `fleet/{slug}` (what the phone writes and the site
+    reads). No deploy: the site picks the change up on the next page load.
+    The phone's next publish overwrites a manual edit (owner's decision,
+    2026-12-23); `static/admin-fleet.js` says so on screen."""
+    cfg = fleet_admin_cfg()
+    return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>ავტოპარკი — ფასები და ჩვენება — RentUp</title>
+<link rel="stylesheet" href="{ASSET["css"]}"><style>
+body{{background:#07101a;color:#edf6fc}}#fleet-admin{{width:min(1240px,96%);margin:30px auto}}
+.admin-head{{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}}.admin-head p{{color:#9db0c2;margin:4px 0 0}}
+.admin-warn{{margin:16px 0;padding:12px 16px;border:1px solid #8a6d1f;background:#1f1a0b;border-radius:12px;color:#f3d98b;font-size:14px;line-height:1.5}}
+.admin-tools{{display:flex;gap:10px;margin:14px 0;flex-wrap:wrap}}
+.admin-login{{max-width:420px;margin:40px auto;display:grid;gap:12px}}.admin-login input{{padding:10px 12px;border-radius:10px;border:1px solid #26384a;background:#0d1826;color:#edf6fc}}
+.admin-note{{padding:20px;border:1px solid #26384a;border-radius:12px}}.admin-note.error{{border-color:#ef4444;color:#fca5a5}}
+.fleet-wrap{{overflow-x:auto}}table.fleet{{width:100%;border-collapse:collapse;font-size:14px;min-width:960px}}
+table.fleet th,table.fleet td{{padding:8px 6px;border-bottom:1px solid #1d2d3d;text-align:left;vertical-align:middle;white-space:nowrap}}
+table.fleet th{{color:#9db0c2;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}}
+table.fleet input,table.fleet select{{width:84px;padding:6px 8px;border-radius:8px;border:1px solid #26384a;background:#0d1826;color:#edf6fc}}
+table.fleet input.wide{{width:200px}}table.fleet select.cat{{width:130px}}table.fleet input[type=checkbox]{{width:auto}}
+table.fleet tr.specs td{{background:#0a1522;white-space:normal}}.specgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 14px;padding:4px 0}}
+.specgrid label{{display:grid;gap:3px;font-size:12px;color:#9db0c2}}.specgrid input,.specgrid select{{width:100%}}
+.src{{color:#9db0c2;font-size:12px}}.src.manual{{color:#86efac}}.src.stale{{color:#fbbf24}}.src.hidden{{color:#fca5a5}}
+.rowerr{{color:#fca5a5;font-size:12px;white-space:normal;max-width:260px}}.btn.sm{{padding:6px 10px;font-size:13px}}.btn.danger{{border-color:#7f1d1d;color:#fca5a5}}
+button.expand{{background:none;border:0;color:#9db0c2;cursor:pointer;font-size:16px;padding:0 6px}}
+.newcar{{margin:18px 0;padding:14px;border:1px dashed #26384a;border-radius:12px;display:grid;gap:10px;max-width:520px}}.newcar input{{padding:8px 10px;border-radius:8px;border:1px solid #26384a;background:#0d1826;color:#edf6fc}}
+</style></head><body>
+<main id="fleet-admin"></main><script>window.FH_FLEET_ADMIN={J(cfg)};</script><script type="module" src="{ASSET.get("admin_fleet", "/assets/admin-fleet.js")}"></script></body></html>'''
+
+
 def _legacy_en_redirects(out):
     """The previous site served English under /en/. Bing still lists
     /en/about, /en/fleet and friends, and every one of them now 404s — so
@@ -6251,7 +6339,7 @@ def main():
     # still cache indefinitely.
     hashed_sources = {"explorer.js", "planner.js", "auth.js", "booking.js", "analytics.js", "daytrip.js",
                       "community.js", "admin-bookings.js", "app.js", "app-mobile.js", "trip.js",
-                      "catalogue.js"}
+                      "catalogue.js", "admin-fleet.js"}
     for sdir, dst in (("static", os.path.join(out, "assets")),
                       ("admin", os.path.join(out, "admin"))):
         if os.path.isdir(sdir):
@@ -6278,7 +6366,7 @@ def main():
                     ("community.js", "community"), ("admin-bookings.js", "admin_bookings"),
                     ("analytics.js", "analytics"), ("app.js", "app"),
                     ("daytrip.js", "daytrip"), ("assistant.js", "assistant"),
-                    ("catalogue.js", "catalogue")):
+                    ("catalogue.js", "catalogue"), ("admin-fleet.js", "admin_fleet")):
         p = os.path.join("static", fn)
         if os.path.exists(p):
             write_hashed(out, fn, open(p, encoding="utf-8").read(), key)
@@ -6294,6 +6382,7 @@ def main():
         TRAVEL_ASSET[lang] = write_hashed(out, f"travel-{lang}.js", payload,
                                           f"travel_{lang}")
     write(os.path.join(out, "admin", "bookings.html"), render_booking_admin())
+    write(os.path.join(out, "admin", "fleet.html"), render_fleet_admin())
     up = os.path.join("static", "uploads")
     if os.path.isdir(up):
         shutil.copytree(up, os.path.join(out, "uploads"), dirs_exist_ok=True)

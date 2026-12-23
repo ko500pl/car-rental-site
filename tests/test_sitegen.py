@@ -309,3 +309,25 @@ class LiveCatalogueWiringTests(unittest.TestCase):
         for key in ("p1", "p7", "p30", "dep"):
             self.assertIn(f'data-price-of="{slug}" data-price-key="{key}"', car)
         self.assertIn("window.FH_CAT=", car)
+
+
+class FleetAdminTests(unittest.TestCase):
+    """admin/fleet.html — the owner's live price panel. The page carries the
+    public Firebase web config, the YAML fleet (so cars with a page and cars
+    without one sit in one table) and the code→word tables the selects need."""
+
+    def test_fleet_admin_page_carries_the_yaml_fleet_and_code_tables(self):
+        html = build.render_fleet_admin()
+        self.assertIn('name="robots" content="noindex,nofollow"', html)
+        self.assertIn("window.FH_FLEET_ADMIN=", html)
+        self.assertRegex(html, r'src="/assets/admin-fleet(\.[0-9a-f]+)?\.js"')
+        cfg = build.fleet_admin_cfg()
+        self.assertEqual({c["slug"] for c in cfg["cars"]}, set(build.CARS))
+        self.assertEqual(set(cfg["cats"]), {"economy", "suv", "business", "offroad", "minivan", "van"})
+        for group in ("gear", "fuel", "drive"):
+            self.assertTrue(cfg["specs"][group])
+        self.assertIn("automatic", cfg["specs"]["gear"])
+        self.assertIn("electric", cfg["specs"]["fuel"])
+        tucson = next(c for c in cfg["cars"] if c["slug"] == "hyundai-tucson")
+        self.assertEqual((tucson["p1"], tucson["dep"], tucson["cat"]), (130, 600, "suv"))
+        self.assertEqual(set(cfg["firebase"]), {"apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId"})
