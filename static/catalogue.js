@@ -291,6 +291,17 @@
           /* საიტზე უკვე მდგომი მანქანა: ბარათი არ იხატება, ფასი კი
              იმავე ფანჯრით იცვლება, რომლითაც ფორმაში. */
           if (fresh(d, PRICE_TRUST_MS)) overlay(d);
+          /* საფლავის ქვა (retired) YAML მანქანაზე — პატრონმა პანელიდან
+             „საიტზე" გამორთო ან ტელეფონმა მოხსნა. ბარათი HTML-შია ჩაშენებული,
+             ამიტომ აქ უნდა დაიმალოს; ასაკი არ აინტერესებს — ის განზრახ
+             დაიწერა. მანქანის საკუთარი გვერდი მისამართით რჩება (SEO),
+             სანამ deploy არ წაშლის. */
+          else if (d.retired) {
+            document.querySelectorAll('[data-car="' + d._slug + '"]').forEach(function (el) {
+              if (el.classList && !el.classList.contains('car')) return;
+              el.hidden = true;
+            });
+          }
           return;
         }
         if (!fresh(d, CARD_TRUST_MS)) return;

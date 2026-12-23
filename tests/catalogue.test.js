@@ -486,6 +486,18 @@ test('დამალული ხელით — retired ხელის ნ�
   assert.strictEqual(r.grids.suv.html, '');
 });
 
+test('დამალული YAML მანქანა: სტატიკური ბარათი იმალება, ფასი ფორმას არ ეძლევა', async () => {
+  // პანელიდან „საიტზე" გამორთული მანქანა, რომელსაც YAML გვერდი აქვს: ბარათი
+  // HTML-შია ჩაშენებული, ამიტომ მას სკრიპტმა უნდა დაუმალოს — თორემ პანელის
+  // ჩასწორება საიტმა ჩუმად უგულებელყო.
+  const r = await run([
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 100, retired: true, updatedAt: NOW, webAt: NOW }),
+  ], { staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') });
+  assert.strictEqual(r.statics[0].hidden, true);
+  assert.strictEqual(r.cfg.cars['hyundai-tucson'], undefined);
+  assert.strictEqual(slot(r, 'p1').innerHTML, '130 ₾ · ≈ $50 <small>/ დღე</small>');
+});
+
 (async function () {
   let failed = 0;
   for (const [name, fn] of tests) {

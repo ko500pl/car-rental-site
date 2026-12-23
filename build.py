@@ -6213,7 +6213,7 @@ def fleet_admin_cfg():
                                                   "storageBucket", "messagingSenderId", "appId")},
         "cars": [{
             "slug": slug,
-            "name": c["ka"]["name"],
+            "name": c["en"]["name"],   # Latin, as the phone names models
             "cat": c["category"],
             "p1": num(c.get("price_1_6")),
             "p7": num(c.get("price_7_29")),
