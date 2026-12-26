@@ -87,8 +87,12 @@ class ProductFeatureTests(unittest.TestCase):
         admin = Path("static", "admin-bookings.js").read_text(encoding="utf-8")
         self.assertIn("request.auth.token.admin == true", rules)
         self.assertIn("request.resource.data.status == 'pending'", rules)
-        self.assertIn("getIdTokenResult(true)", admin)
-        self.assertIn('D.updateDoc(D.doc(db, "bookings"', admin)
+        # Who is admin is decided by the rules (custom claim OR the uid list),
+        # never by the page: the old client-side `getIdTokenResult` claim check
+        # locked the real admin account (a uid-list admin) out of this page.
+        self.assertNotIn("getIdTokenResult", admin)
+        self.assertIn("request.auth.uid in adminUids()", rules)
+        self.assertIn("D.updateDoc(D.doc(db, 'bookings'", admin)
         auth = Path("static", "auth.js").read_text(encoding="utf-8")
         self.assertIn('function renderMessages()', auth)
         self.assertIn('"conversations", card.dataset.conversation, "messages"', auth)
@@ -331,3 +335,29 @@ class FleetAdminTests(unittest.TestCase):
         tucson = next(c for c in cfg["cars"] if c["slug"] == "hyundai-tucson")
         self.assertEqual((tucson["p1"], tucson["dep"], tucson["cat"]), (130, 600, "suv"))
         self.assertEqual(set(cfg["firebase"]), {"apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId"})
+
+
+class BookingAdminPageTests(unittest.TestCase):
+    """admin/bookings.html must load the shared sign-in before the page script
+    and must not inherit the public (light) stylesheet — on the dark admin
+    background that drew headings dark-on-dark (audit 2026-12-26)."""
+
+    def test_bookings_page_shell(self):
+        html = build.render_booking_admin()
+        self.assertIn('name="robots" content="noindex,nofollow"', html)
+        self.assertIn('id="booking-admin"', html)
+        self.assertIn("window.FH_ADMIN_CFG=", html)
+        common = html.index("admin-common")
+        page = html.index("admin-bookings")
+        self.assertLess(common, page, "admin-common.js must load before admin-bookings.js")
+        self.assertNotIn('rel="stylesheet"', html, "no public stylesheet on the admin page")
+        self.assertIn("font-size:16px", html, "16px inputs: iOS zooms smaller ones")
+
+    def test_admin_scripts_are_real_files(self):
+        for name in ("admin-common.js", "admin-bookings.js", "admin-fleet.js"):
+            self.assertTrue(Path("static", name).is_file(), name)
+        source = Path("static", "admin-bookings.js").read_text(encoding="utf-8")
+        self.assertNotIn("claims.admin", source,
+                         "the rules decide who is admin; a client-side claim check locked the real admin out")
+        self.assertIn("onSnapshot", source)
+        self.assertIn("orderBy('created', 'desc')", source)

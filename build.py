@@ -6172,17 +6172,102 @@ def write(path, data):
         f.write(data)
 
 
-def render_booking_admin():
-    cfg = {k: AUTH.get(k, "") for k in ("apiKey", "authDomain", "projectId",
+# ── ადმინის გვერდების საერთო სტილი ─────────────────────────────────────────
+# ადმინის გვერდები საიტის სტილს აღარ ტვირთავს: საჯარო თემა ღია ფონისთვისაა
+# დაწერილი და მუქ ადმინში სათაურს მუქს ხატავდა მუქზე, ცხრილს კი თეთრს
+# (2026-12-26 აუდიტი: კონტრასტი 1.4–2.2 : 1). ეს ერთი, თვითკმარი ფურცელია —
+# მობილურზე პირველ რიგში, 44 px-იანი ღილაკებით და 16 px-იანი ველებით
+# (iPhone 16 px-ზე პატარა ველზე გვერდს ადიდებს).
+ADMIN_BASE_CSS = """
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#07101a;color:#edf6fc;font:16px/1.5 "Noto Sans Georgian",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:#7dd3fc}
+h1{font-size:22px;line-height:1.25;margin:0;color:#fff}
+h2{font-size:18px;line-height:1.3;margin:0;color:#fff}
+p{margin:0}
+[hidden]{display:none!important}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid #0e7f96;background:#0e7f96;color:#fff;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.ghost{background:transparent;border-color:#3d5a75;color:#e2edf5}
+.btn.sm{min-height:40px;padding:8px 12px;font-size:14px}
+.btn.ok{background:#15803d;border-color:#15803d}
+.btn.wa{background:#0f7a40;border-color:#0f7a40}
+.btn.danger{border-color:#b91c1c;color:#fecaca}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;color:#edf6fc;background:#0d1826;border:1px solid #3d5a75;border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+input[type=checkbox]{width:22px;height:22px;min-height:0;padding:0;accent-color:#0e7f96}
+label{display:grid;gap:4px;font-size:13px;color:#c3d2df}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#booking-admin,#fleet-admin{width:min(1100px,100%);margin:0 auto;padding:16px 14px 72px}
+.admin-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.admin-user{margin:2px 0 0;color:#a9bccd;font-size:13px}
+.admin-tools{display:flex;gap:8px;flex-wrap:wrap}
+.admin-login{max-width:420px;margin:28px auto;display:grid;gap:12px}
+.admin-login form{display:grid;gap:10px}
+.admin-or{color:#a9bccd;font-size:13px;text-align:center}
+.admin-links{font-size:14px}
+.admin-note{padding:14px 16px;border:1px solid #3d5a75;border-radius:12px;background:#0d1826}
+.admin-note.error{border-color:#ef4444;color:#fecaca;background:#2a0f12}
+.admin-uid{display:inline-block;padding:8px 10px;border-radius:8px;background:#0d1826;border:1px dashed #3d5a75;font-size:14px;user-select:all;word-break:break-all;color:#fff}
+.admin-hint{color:#c3d2df;font-size:13px;margin:8px 0 12px}
+.admin-live{display:flex;align-items:center;gap:8px;font-size:13px;color:#86efac;margin:4px 0}
+.admin-live .dot{width:9px;height:9px;border-radius:50%;background:#22c55e;animation:admin-pulse 2s infinite}
+.admin-live.off{color:#fcd34d}.admin-live.off .dot{background:#f59e0b;animation:none}
+@keyframes admin-pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.admin-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.grow{flex:1}
+.chip{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid #3d5a75;background:transparent;color:#e2edf5;font:inherit;font-size:14px;cursor:pointer}
+.chip.on{background:#e2edf5;color:#07101a;border-color:#e2edf5}
+.chip b{margin-inline-start:4px}
+.admin-empty,.admin-loading{color:#a9bccd;padding:18px 4px}
+"""
+
+ADMIN_BOOKINGS_CSS = """
+.bk{border:1px solid #26384a;border-radius:14px;background:#0d1824;padding:14px;margin:10px 0;display:grid;gap:6px}
+.bk.status-pending{border-color:#0e7f96;box-shadow:inset 4px 0 0 #0e7f96}
+.bk.arrived{animation:admin-flash 2.4s ease-out}
+@keyframes admin-flash{0%{background:#134e4a}100%{background:#0d1824}}
+.bk.busy{opacity:.6}
+.bk header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bk time{color:#a9bccd;font-size:13px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#1e3a4c;color:#bae6fd}
+.status-pending .badge{background:#0e7f96;color:#fff}
+.status-confirmed .badge{background:#14532d;color:#bbf7d0}
+.status-cancelled .badge{background:#3f1d1d;color:#fecaca}
+.bk-phone{font-size:17px;color:#fff}
+.bk-contact,.bk-actions{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
+.bk-row{display:grid;grid-template-columns:104px 1fr;gap:8px;font-size:14px;padding:5px 0;border-top:1px solid #16263a}
+.bk-row span{color:#a9bccd}
+.bk-row b{font-weight:500;color:#edf6fc;overflow-wrap:anywhere;white-space:pre-wrap}
+.bk-err{color:#fecaca;font-size:13px}
+.bk-err:empty{display:none}
+@media(min-width:900px){#admin-list{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.bk{margin:0}}
+"""
+
+
+def admin_firebase_cfg():
+    """The public Firebase web config the admin pages boot with."""
+    return {k: AUTH.get(k, "") for k in ("apiKey", "authDomain", "projectId",
                                          "storageBucket", "messagingSenderId", "appId")}
+
+
+def render_booking_admin():
+    """`admin/bookings.html` — the owner's browser window onto booking requests.
+
+    Independent of the phone app on purpose: the audit of 2026-12-26 found the
+    app had not talked to the cloud since 1 September while this page refused
+    the real admin account, so nobody could see a request anywhere. See
+    `static/admin-bookings.js` for what the page does and does not do."""
+    cfg = admin_firebase_cfg()
     return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>ჯავშნების მართვა — RentUp</title>
-<link rel="stylesheet" href="{ASSET["css"]}"><style>
-body{{background:#07101a;color:#edf6fc}}#booking-admin{{width:min(1100px,94%);margin:30px auto}}.admin-head{{display:flex;justify-content:space-between;align-items:center}}
-.admin-filters{{display:flex;gap:10px;margin:20px 0}}.admin-booking{{display:grid;grid-template-columns:minmax(250px,1fr) 170px 170px auto;gap:12px;align-items:end;padding:15px;margin:8px 0;border:1px solid #26384a;border-radius:14px;background:#0d1824}}
-.admin-booking>div,.admin-booking label{{display:grid;gap:5px}}.admin-booking span,.admin-booking label{{font-size:13px;color:#9db0c2}}.admin-note{{padding:20px;border:1px solid #26384a;border-radius:12px}}.admin-note.error{{border-color:#ef4444;color:#fecaca}}
-@media(max-width:760px){{.admin-booking{{grid-template-columns:1fr}}}}</style></head><body>
-<main id="booking-admin"></main><script>window.FH_ADMIN_CFG={J(cfg)};</script><script type="module" src="{ASSET["admin_bookings"]}"></script></body></html>'''
+<meta name="robots" content="noindex,nofollow"><title>ჯავშნის მოთხოვნები — RentUp</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>{ADMIN_BASE_CSS}{ADMIN_BOOKINGS_CSS}</style></head><body>
+<main id="booking-admin"></main><script>window.FH_ADMIN_CFG={J(cfg)};</script>
+<script type="module" src="{ASSET.get("admin_common", "/assets/admin-common.js")}"></script>
+<script type="module" src="{ASSET.get("admin_bookings", "/assets/admin-bookings.js")}"></script></body></html>'''
 
 
 def fleet_admin_cfg():
@@ -6339,7 +6424,7 @@ def main():
     # still cache indefinitely.
     hashed_sources = {"explorer.js", "planner.js", "auth.js", "booking.js", "analytics.js", "daytrip.js",
                       "community.js", "admin-bookings.js", "app.js", "app-mobile.js", "trip.js",
-                      "catalogue.js", "admin-fleet.js"}
+                      "catalogue.js", "admin-fleet.js", "admin-common.js"}
     for sdir, dst in (("static", os.path.join(out, "assets")),
                       ("admin", os.path.join(out, "admin"))):
         if os.path.isdir(sdir):
@@ -6366,7 +6451,8 @@ def main():
                     ("community.js", "community"), ("admin-bookings.js", "admin_bookings"),
                     ("analytics.js", "analytics"), ("app.js", "app"),
                     ("daytrip.js", "daytrip"), ("assistant.js", "assistant"),
-                    ("catalogue.js", "catalogue"), ("admin-fleet.js", "admin_fleet")):
+                    ("catalogue.js", "catalogue"), ("admin-fleet.js", "admin_fleet"),
+                    ("admin-common.js", "admin_common")):
         p = os.path.join("static", fn)
         if os.path.exists(p):
             write_hashed(out, fn, open(p, encoding="utf-8").read(), key)

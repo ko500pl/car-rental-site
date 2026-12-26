@@ -1,68 +1,374 @@
+/* admin/bookings.html — საიტიდან მოსული ჯავშნის მოთხოვნები, ბრაუზერში.
+   ═══════════════════════════════════════════════════════════════════════
+
+   ## რატომ არის ეს გვერდი მნიშვნელოვანი
+
+   საიტის ფორმა მოთხოვნას ერთ ადგილას წერს — Firestore-ის `bookings`-ში. მას
+   ტელეფონის აპი (RentUp Leasor) კითხულობს, ოღონდ მხოლოდ მაშინ, როცა აპი ღიაა
+   და „საიტთან კავშირი" ჩართული. 2026-12-26-ის აუდიტმა აჩვენა, რომ აპს
+   ღრუბელთან 1 სექტემბრიდან არ უკავშირდებოდა, ეს გვერდი კი ნამდვილ ადმინს არ
+   უშვებდა (მხოლოდ Google-ით შესვლა და custom claim-ის მოთხოვნა, ადმინი კი
+   UID-ების სიითაა ადმინი). ანუ მოთხოვნას ვერსად ვერავინ ხედავდა.
+
+   ახლა ეს გვერდი ტელეფონისგან დამოუკიდებელი სარკმელია:
+
+   * შესვლა Google-ით ან ელფოსტა+პაროლით (admin-common.js); უფლებას წესები
+     წყვეტს, ეს სკრიპტი კი უბრალოდ კითხულობს და უარყოფას გასაგებად აჩვენებს;
+   * სია ცოცხალია (onSnapshot): ახალი მოთხოვნა თავისით ჩნდება, ხმოვანი
+     სიგნალით, სათაურში მთვლელით და (თუ პატრონმა ჩართო) ბრაუზერის
+     შეტყობინებით. გვერდი ღია უნდა იყოს — დახურულ ჩანართს ვერაფერი აღვიძებს;
+   * ახალი მოთხოვნები ზემოთაა; ბოლო 200 ჩანს, დალაგებული მიღების დროით
+     (ადრე გაქირავების დაწყების თარიღით ლაგდებოდა და ხვალინდელი მოთხოვნა
+     ბოლოში ხვდებოდა);
+   * ერთი შეხებით: ზარი, WhatsApp, დადასტურება, უარყოფა; სპამის წაშლა.
+
+   ## რას არ აკეთებს
+
+   აქ დასმული სტატუსი ტელეფონის აპში მანქანას **არ** ჯავშნის და კალენდარს არ
+   კეტავს — ამას მხოლოდ აპი აკეთებს, როცა იქ დაადასტურებ. გვერდი ამას წერს.
+   კლიენტი სტატუსს თავის გვერდზე („ჩემი გვერდი") ხედავს.
+
+   სუფთა ლოგიკა window.FH_BOOKINGS_ADMIN_API-ზეა (tests/admin-bookings.test.js). */
 (function () {
-  var root = document.getElementById("booking-admin");
+  'use strict';
+
+  var C = window.FH_ADMIN || {};
+  var esc = C.esc || function (v) { return String(v == null ? '' : v); };
+  var MONTHS = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
+  var STATUS = { pending: 'ახალი', confirmed: 'დადასტურებული', cancelled: 'გაუქმებული', completed: 'დასრულებული' };
+  var PAYMENT = { required: 'გადასახდელია', pending: 'მოლოდინში', paid: 'გადახდილია', refunded: 'დაბრუნებულია' };
+  var LANGS = { ka: 'ქართული', en: 'English', ru: 'Русский', fa: 'فارسی', he: 'עברית', ar: 'العربية' };
+  var PRICE_SOURCE = { live: 'ცოცხალი ფასი (აპიდან/პანელიდან)', built: 'საიტის ფასი' };
+  var LIMIT = 200;
+
+  /* ── სუფთა ლოგიკა ──────────────────────────────────────────────────── */
+
+  /* კლიენტი ნომერს თავისი კლავიატურით კრეფს: სპარსული (۰-۹) და არაბული (٠-٩)
+     ციფრები ტელეფონისთვის ციფრი არ არის და „დარეკვა" არაფერს აკეთებდა. */
+  function digits(s) {
+    var out = '';
+    String(s == null ? '' : s).split('').forEach(function (ch, i) {
+      var code = ch.charCodeAt(0);
+      if (code >= 0x0660 && code <= 0x0669) out += String(code - 0x0660);
+      else if (code >= 0x06F0 && code <= 0x06F9) out += String(code - 0x06F0);
+      else if (ch >= '0' && ch <= '9') out += ch;
+      else if (ch === '+' && out === '') out += '+';
+    });
+    return out === '+' ? '' : out;
+  }
+  function telHref(phone) {
+    var d = digits(phone);
+    return d.replace('+', '').length >= 5 ? 'tel:' + d : '';
+  }
+  /* WhatsApp-ს საერთაშორისო ნომერი სჭირდება. ვიცით მხოლოდ ორი რამ: „+"/„00"-ით
+     დაწყებული ნომერი უკვე საერთაშორისოა, და 5-ით დაწყებული 9 ციფრი ქართული
+     მობილურია. დანარჩენს ქვეყნის კოდს არ ვუგონებთ — ბმულს უბრალოდ არ ვაჩვენებთ. */
+  function waHref(phone) {
+    var d = digits(phone);
+    if (!d) return '';
+    if (d.charAt(0) === '+') d = d.slice(1);
+    else if (d.indexOf('00') === 0) d = d.slice(2);
+    else if (/^5\d{8}$/.test(d)) d = '995' + d;
+    else if (!/^995\d{9}$/.test(d)) return '';
+    return d.length >= 8 ? 'https://wa.me/' + d : '';
+  }
+
+  function fmtDay(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+    return m ? m[3] + '.' + m[2] + '.' + m[1] : String(ymd || '');
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function createdText(isoStr, now) {
+    if (!isoStr) return '';
+    var d = new Date(isoStr), n = new Date(now || Date.now());
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return 'დღეს ' + hm;
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + hm;
+  }
+  function gel(v) { return Math.round(Number(v) || 0) + ' ₾'; }
+
+  /* Firestore-ის დოკუმენტი → ის, რაც ბარათზე იწერება. */
+  function view(id, d, now) {
+    d = d || {};
+    var created = (C.iso ? C.iso(d.created) : '') || '';
+    var status = String(d.status || 'pending');
+    var rental = Number(d.rentalGel) || 0, deposit = Number(d.depositGel) || 0;
+    var priced = rental > 0 && d.priceSource !== 'none';
+    var days = Number(d.days) > 0 ? Number(d.days) : 0;
+    var slug = String(d.carSlug || '');
+    return {
+      id: id,
+      status: status,
+      isNew: status === 'pending',
+      statusLabel: STATUS[status] || status,
+      payment: String(d.paymentStatus || 'required'),
+      paymentLabel: PAYMENT[String(d.paymentStatus || 'required')] || String(d.paymentStatus || ''),
+      car: String(d.carName || '') || (slug && slug !== 'any' ? slug : 'მოდელი არ არის არჩეული'),
+      dates: fmtDay(d.start) + ' → ' + fmtDay(d.end) + (days ? ' · ' + days + ' დღე' : ''),
+      price: priced ? gel(rental) + ' ქირა' + (deposit > 0 ? ' + ' + gel(deposit) + ' დეპოზიტი' : '') : 'ფასი არ იყო ნაჩვენები',
+      priceSource: priced ? (PRICE_SOURCE[d.priceSource] || '') : '',
+      created: created,
+      createdText: createdText(created, now),
+      name: String(d.name || ''),
+      phone: String(d.phone || ''),
+      tel: telHref(d.phone),
+      wa: waHref(d.phone),
+      email: String(d.email || ''),
+      pickup: String(d.pickup || ''),
+      dropoff: String(d.dropoff || ''),
+      flight: String(d.flight || ''),
+      withDriver: d.withDriver === true,
+      notes: String(d.notes || ''),
+      langLabel: LANGS[d.lang] || String(d.lang || ''),
+      pageUrl: /^https?:\/\//.test(String(d.pageUrl || '')) ? String(d.pageUrl) : '',
+      plate: String(d.assignedPlate || '')
+    };
+  }
+
+  function counts(list) {
+    var fresh = 0;
+    (list || []).forEach(function (v) { if (v.isNew) fresh += 1; });
+    return { fresh: fresh, all: (list || []).length };
+  }
+  /* ახალი (პასუხგაუცემელი) ზემოთ, თითო ჯგუფში ბოლო მიღებული პირველი. */
+  function sorted(list, filter) {
+    return (list || []).filter(function (v) { return filter === 'fresh' ? v.isNew : true; })
+      .slice().sort(function (a, b) {
+        if (a.isNew !== b.isNew) return a.isNew ? -1 : 1;
+        return String(b.created).localeCompare(String(a.created));
+      });
+  }
+  /* რომელი id გაჩნდა ბოლო სიის მერე. პირველი სია სიგნალს არ იძლევა: გვერდის
+     გახსნა ახალი მოთხოვნა არ არის. */
+  function tracker() {
+    var known = null;
+    return {
+      arrivals: function (ids) {
+        var first = known === null, out = [];
+        known = known || {};
+        (ids || []).forEach(function (id) { if (!known[id]) { known[id] = 1; if (!first) out.push(id); } });
+        return out;
+      }
+    };
+  }
+
+  window.FH_BOOKINGS_ADMIN_API = {
+    digits: digits, telHref: telHref, waHref: waHref, view: view, counts: counts, sorted: sorted, tracker: tracker
+  };
+
+  /* ── UI (მხოლოდ გვერდზე) ──────────────────────────────────────────── */
+  var root = document.getElementById('booking-admin');
+  if (!root) return;
   var cfg = window.FH_ADMIN_CFG || {};
-  var SDK = "https://www.gstatic.com/firebasejs/10.12.5/";
-  function esc(v) { return String(v == null ? "" : v).replace(/[&<>\"]/g, function (c) {
-    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
-  }); }
-  function note(t, c) { root.innerHTML = '<div class="admin-note ' + (c || "") + '">' + esc(t) + "</div>"; }
-  if (!root || !cfg.apiKey) { if (root) note("Firebase configuration is missing.", "error"); return; }
-  Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js")])
-    .then(function (m) {
-      var app = m[0].initializeApp(cfg), A = m[1], D = m[2];
-      var auth = A.getAuth(app), db = D.getFirestore(app);
-      function login() {
-        root.innerHTML = '<section class="admin-login"><h1>ჯავშნების მართვა</h1><p>შედით Firebase-ის ადმინისტრატორის ანგარიშით.</p><button class="btn" id="admin-google">Google-ით შესვლა</button></section>';
-        root.querySelector("button").onclick = function () {
-          A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(function (e) { note(e.message, "error"); });
+  var TITLE = 'ჯავშნის მოთხოვნები';
+  var OPTS = { title: TITLE, lead: 'შედით ადმინისტრატორის ანგარიშით, რომ საიტიდან მოსული მოთხოვნები ნახოთ.' };
+  var SAVE_TIMEOUT_MS = 15000;
+
+  function note(t, cls) { root.innerHTML = '<div class="admin-note ' + (cls || '') + '" role="alert">' + esc(t) + '</div>'; }
+  if (!cfg.apiKey || !C.boot) { note('Firebase-ის კონფიგურაცია აკლია.', 'error'); return; }
+  root.innerHTML = '<p class="admin-loading">იტვირთება…</p>';
+
+  C.boot(cfg).then(function (ctx) {
+    var A = ctx.A, D = ctx.D, auth = ctx.auth, db = ctx.db;
+    var stop = null;                  /* onSnapshot-ის გამთიშავი */
+    var views = [], filter = 'fresh', seen = tracker(), unseen = 0, audio = null;
+    var baseTitle = document.title;
+
+    C.onAdmin(root, ctx, OPTS, function (user) { shell(user); });
+    A.onAuthStateChanged(auth, function (user) { if (C.isGuest(user) && stop) { stop(); stop = null; } });
+
+    /* მოკლე ორხმიანი სიგნალი. ბრაუზერი ხმას მხოლოდ მომხმარებლის შეხების მერე
+       უშვებს — შესვლის ღილაკი ასეთი შეხებაა; „ხმის შემოწმება" ღილაკიც არის. */
+    function beep() {
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        audio = audio || new Ctx();
+        if (audio.state === 'suspended') audio.resume();
+        [880, 1175].forEach(function (freq, i) {
+          var o = audio.createOscillator(), g = audio.createGain();
+          o.type = 'sine'; o.frequency.value = freq;
+          g.gain.setValueAtTime(0.0001, audio.currentTime + i * 0.22);
+          g.gain.exponentialRampToValueAtTime(0.35, audio.currentTime + i * 0.22 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + i * 0.22 + 0.2);
+          o.connect(g); g.connect(audio.destination);
+          o.start(audio.currentTime + i * 0.22); o.stop(audio.currentTime + i * 0.22 + 0.22);
+        });
+      } catch (e) { /* ხმა დამატებითი სიგნალია, არა პირობა */ }
+    }
+    function notify(v) {
+      try {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        new Notification('ახალი ჯავშნის მოთხოვნა', { body: v.name + ' · ' + v.car + ' · ' + v.dates, tag: 'rentup-' + v.id });
+      } catch (e) { /* იგივე */ }
+    }
+    function setTitle() { document.title = (unseen > 0 ? '(' + unseen + ') ახალი მოთხოვნა — ' : '') + baseTitle; }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { unseen = 0; setTitle(); } });
+
+    function shell(user) {
+      var canNotify = ('Notification' in window);
+      root.innerHTML =
+        '<header class="admin-head"><div><h1>' + esc(TITLE) + '</h1><p class="admin-user">' + esc(user.email || '') + '</p></div>' +
+        '<nav class="admin-tools"><a class="btn ghost sm" href="fleet.html">ფასები და ავტოპარკი</a>' +
+        '<a class="btn ghost sm" href="index.html">მთავარი</a>' +
+        '<button class="btn ghost sm" data-out type="button">გასვლა</button></nav></header>' +
+        '<div class="admin-live" data-live><span class="dot"></span> <span data-live-text>ვუკავშირდებით…</span></div>' +
+        '<p class="admin-hint">ეს გვერდი ღია დატოვეთ: ახალი მოთხოვნა თავისით გამოჩნდება, ხმოვანი სიგნალით. ' +
+        'აქ დადასტურება კლიენტს სტატუსს უცვლის, მაგრამ ტელეფონის აპში მანქანას არ ჯავშნის — იქ ცალკე დაადასტურეთ.</p>' +
+        '<div class="admin-filters" role="tablist">' +
+        '<button class="chip on" data-filter="fresh" type="button" role="tab">ახალი <b data-n-fresh>0</b></button>' +
+        '<button class="chip" data-filter="all" type="button" role="tab">ყველა <b data-n-all>0</b></button>' +
+        '<span class="grow"></span>' +
+        '<button class="btn ghost sm" data-sound type="button">🔔 ხმის შემოწმება</button>' +
+        (canNotify ? '<button class="btn ghost sm" data-notify type="button">შეტყობინებების ჩართვა</button>' : '') +
+        '</div><div id="admin-list" aria-live="polite"><p class="admin-loading">იტვირთება…</p></div>';
+      root.querySelector('[data-out]').onclick = function () { if (stop) { stop(); stop = null; } A.signOut(auth); };
+      root.querySelector('[data-sound]').onclick = beep;
+      var nb = root.querySelector('[data-notify]');
+      if (nb) {
+        var paint = function () {
+          if (Notification.permission === 'granted') { nb.textContent = 'შეტყობინებები ჩართულია ✓'; nb.disabled = true; }
+          else if (Notification.permission === 'denied') { nb.textContent = 'შეტყობინებები ბრაუზერშია დაბლოკილი'; nb.disabled = true; }
         };
+        paint();
+        nb.onclick = function () { Notification.requestPermission().then(paint, paint); };
       }
-      function load(user) {
-        user.getIdTokenResult(true).then(function (token) {
-          if (!token.claims.admin) { note("ამ ანგარიშს ადმინისტრატორის უფლება არ აქვს.", "error"); return; }
-          root.innerHTML = '<header class="admin-head"><div><h1>ჯავშნები</h1><p>' + esc(user.email || "") + '</p></div><button class="btn ghost" id="admin-out">გასვლა</button></header><div class="admin-filters"><select id="admin-status"><option value="">ყველა სტატუსი</option><option>pending</option><option>confirmed</option><option>cancelled</option><option>completed</option></select><button class="btn ghost" id="admin-refresh">განახლება</button></div><div id="admin-list">იტვირთება…</div>';
-          root.querySelector("#admin-out").onclick = function () { A.signOut(auth); };
-          root.querySelector("#admin-refresh").onclick = query;
-          root.querySelector("#admin-status").onchange = query;
-          query();
-          function query() {
-            D.getDocs(D.collection(db, "bookings")).then(function (snap) {
-              var rows = []; snap.forEach(function (doc) { rows.push(Object.assign({ id: doc.id }, doc.data())); });
-              rows.sort(function (a, b) { return String(b.start || "").localeCompare(String(a.start || "")); });
-              var status = root.querySelector("#admin-status").value;
-              if (status) rows = rows.filter(function (x) { return x.status === status; });
-              draw(rows);
-            }).catch(function (e) { root.querySelector("#admin-list").textContent = e.message; });
-          }
-          function draw(rows) {
-            var box = root.querySelector("#admin-list");
-            box.innerHTML = rows.map(function (x) {
-              var who = x.name ? esc(x.name) : "—";
-              if (x.phone) who += ' · <a href="tel:' + esc(x.phone) + '" dir="ltr">' + esc(x.phone) + "</a>";
-              if (x.email) who += ' · <a href="mailto:' + esc(x.email) + '">' + esc(x.email) + "</a>";
-              var extra = [];
-              if (x.pickup) extra.push("აღება: " + esc(x.pickup));
-              if (x.assignedPlate) extra.push("ნომერი: " + esc(x.assignedPlate));
-              if (x.notes) extra.push(esc(x.notes));
-              return '<article class="admin-booking" data-id="' + esc(x.id) + '"><div><b>' + esc(x.carName || x.carSlug) + '</b><span class="admin-who">' + who + '</span><span>' + esc(x.start) + " → " + esc(x.end) + " · " + x.days + " დღე · " + (x.drivers || 1) + ' მძღოლი</span><span>' + Math.round(x.paymentDueGel || 0) + " GEL · გადახდა: " + esc(x.paymentStatus) + '</span>' + (extra.length ? '<span class="admin-extra">' + extra.join(" · ") + "</span>" : "") + '</div><label>სტატუსი<select data-status><option>pending</option><option>confirmed</option><option>cancelled</option><option>completed</option></select></label><label>გადახდა<select data-payment><option>required</option><option>pending</option><option>paid</option><option>refunded</option></select></label><button class="btn sm" data-save>შენახვა</button></article>';
-            }).join("") || '<p class="admin-note">ჩანაწერი არ არის.</p>';
-            box.querySelectorAll(".admin-booking").forEach(function (card) {
-              var x = rows.find(function (row) { return row.id === card.dataset.id; });
-              card.querySelector("[data-status]").value = x.status || "pending";
-              card.querySelector("[data-payment]").value = x.paymentStatus || "required";
-              card.querySelector("[data-save]").onclick = function () {
-                var button = this; button.disabled = true;
-                D.updateDoc(D.doc(db, "bookings", x.id), {
-                  status: card.querySelector("[data-status]").value,
-                  paymentStatus: card.querySelector("[data-payment]").value,
-                  updated: D.serverTimestamp()
-                }).then(function () { button.textContent = "✓"; })
-                  .catch(function (e) { button.disabled = false; button.textContent = e.message; });
-              };
-            });
-          }
-        }).catch(function (e) { note(e.message, "error"); });
+      root.querySelectorAll('[data-filter]').forEach(function (b) {
+        b.onclick = function () {
+          filter = b.getAttribute('data-filter');
+          root.querySelectorAll('[data-filter]').forEach(function (x) { x.classList.toggle('on', x === b); });
+          draw();
+        };
+      });
+      listen(user);
+    }
+
+    function live(ok, text) {
+      var box = root.querySelector('[data-live]');
+      if (!box) return;
+      box.classList.toggle('off', !ok);
+      box.querySelector('[data-live-text]').textContent = text;
+    }
+
+    function listen(user) {
+      if (stop) { stop(); stop = null; }
+      seen = tracker();
+      var q = D.query(D.collection(db, 'bookings'), D.orderBy('created', 'desc'), D.limit(LIMIT));
+      stop = D.onSnapshot(q, { includeMetadataChanges: true }, function (snap) {
+        var ids = [], list = [];
+        snap.forEach(function (doc) {
+          /* ჯერ სერვერზე დაუდასტურებელი ჩვენივე ცვლილება სიას არ ურევს. */
+          ids.push(doc.id);
+          list.push(view(doc.id, doc.data({ serverTimestamps: 'estimate' }), Date.now()));
+        });
+        views = list;
+        var fromCache = !!(snap.metadata && snap.metadata.fromCache);
+        live(!fromCache, fromCache ? 'კავშირი არ არის — ნაჩვენებია ბოლოს ნანახი სია'
+          : 'ცოცხალია · ბოლო განახლება ' + createdText(new Date().toISOString(), Date.now()).replace('დღეს ', ''));
+        var arrived = seen.arrivals(ids).filter(function (id) {
+          return list.some(function (v) { return v.id === id && v.isNew; });
+        });
+        if (arrived.length) {
+          beep();
+          if (document.hidden) { unseen += arrived.length; setTitle(); }
+          arrived.forEach(function (id) { notify(list.filter(function (v) { return v.id === id; })[0]); });
+        }
+        draw(arrived);
+      }, function (err) {
+        stop = null;
+        if (/permission-denied/.test(String(err && err.code))) { C.deniedScreen(root, ctx, OPTS, user); return; }
+        live(false, C.errorText(err));
+        var box = root.querySelector('#admin-list');
+        if (box) box.innerHTML = '<div class="admin-note error" role="alert">' + esc(C.errorText(err)) +
+          '</div><button class="btn" data-retry type="button">თავიდან ცდა</button>';
+        var retry = root.querySelector('[data-retry]');
+        if (retry) retry.onclick = function () { listen(user); };
+      });
+    }
+
+    function line(label, value, html) {
+      if (!value) return '';
+      return '<div class="bk-row"><span>' + esc(label) + '</span><b>' + (html || esc(value)) + '</b></div>';
+    }
+
+    function card(v, highlight) {
+      var contact = '';
+      if (v.tel) contact += '<a class="btn sm" href="' + esc(v.tel) + '">📞 დარეკვა</a>';
+      if (v.wa) contact += '<a class="btn sm wa" href="' + esc(v.wa) + '" target="_blank" rel="noopener">WhatsApp</a>';
+      if (v.email) contact += '<a class="btn sm ghost" href="mailto:' + esc(v.email) + '">ელფოსტა</a>';
+      var actions = '';
+      if (v.status !== 'confirmed') actions += '<button class="btn sm ok" type="button" data-set="confirmed">დადასტურება</button>';
+      if (v.status !== 'cancelled') actions += '<button class="btn sm ghost" type="button" data-set="cancelled">უარყოფა</button>';
+      if (v.status === 'confirmed') actions += '<button class="btn sm ghost" type="button" data-set="completed">დასრულდა</button>';
+      if (v.status !== 'pending') actions += '<button class="btn sm ghost" type="button" data-set="pending">ახალში დაბრუნება</button>';
+      actions += '<button class="btn sm ghost danger" type="button" data-del>წაშლა</button>';
+      return '<article class="bk status-' + esc(v.status) + (highlight ? ' arrived' : '') + '" data-id="' + esc(v.id) + '">' +
+        '<header><span class="badge">' + esc(v.statusLabel) + '</span>' +
+        '<time>' + esc(v.createdText) + '</time></header>' +
+        '<h2>' + esc(v.name || 'უსახელო') + '</h2>' +
+        '<p class="bk-phone" dir="ltr">' + esc(v.phone) +
+        /* სპარსული/არაბული ციფრებით აკრეფილი ნომერი ლათინურადაც ჩანს. */
+        (v.tel && v.tel.slice(4) !== v.phone.replace(/[^0-9+]/g, '') ? ' <small>(' + esc(v.tel.slice(4)) + ')</small>' : '') + '</p>' +
+        '<div class="bk-contact">' + contact + '</div>' +
+        line('მანქანა', v.car) +
+        line('თარიღები', v.dates) +
+        line('ფასი', v.price + (v.priceSource ? ' · ' + v.priceSource : '')) +
+        line('აღება', v.pickup) + line('დაბრუნება', v.dropoff) + line('რეისი', v.flight) +
+        (v.withDriver ? line('მძღოლი', 'მძღოლით სჭირდება') : '') +
+        line('შენიშვნა', v.notes) +
+        line('ენა', v.langLabel) +
+        line('ნომერი (აპიდან)', v.plate) +
+        (v.pageUrl ? line('გვერდი', v.pageUrl, '<a href="' + esc(v.pageUrl) + '" target="_blank" rel="noopener">' + esc(v.pageUrl.replace(/^https?:\/\/[^/]+/, '').slice(0, 60) || '/') + '</a>') : '') +
+        '<div class="bk-actions">' + actions + '</div>' +
+        '<p class="bk-err" data-err role="alert"></p></article>';
+    }
+
+    function draw(arrived) {
+      var box = root.querySelector('#admin-list');
+      if (!box) return;
+      var c = counts(views);
+      var nf = root.querySelector('[data-n-fresh]'), na = root.querySelector('[data-n-all]');
+      if (nf) nf.textContent = String(c.fresh);
+      if (na) na.textContent = String(c.all);
+      var list = sorted(views, filter);
+      if (!list.length) {
+        box.innerHTML = '<p class="admin-empty">' + (filter === 'fresh' && c.all
+          ? 'ახალი მოთხოვნა არ არის. ყველას სანახავად დააჭირეთ „ყველა"-ს.' : 'მოთხოვნა ჯერ არ არის.') + '</p>';
+        return;
       }
-      A.onAuthStateChanged(auth, function (user) { if (user) load(user); else login(); });
-    }).catch(function (e) { note(e.message, "error"); });
-}());
+      box.innerHTML = list.map(function (v) { return card(v, (arrived || []).indexOf(v.id) >= 0); }).join('') +
+        (c.all >= LIMIT ? '<p class="admin-empty">ნაჩვენებია ბოლო ' + LIMIT + ' მოთხოვნა.</p>' : '');
+      box.querySelectorAll('.bk').forEach(bind);
+    }
+
+    function busy(cardEl, on) {
+      cardEl.querySelectorAll('button').forEach(function (b) { b.disabled = on; });
+      cardEl.classList.toggle('busy', on);
+    }
+
+    function bind(cardEl) {
+      var id = cardEl.getAttribute('data-id'), err = cardEl.querySelector('[data-err]');
+      cardEl.querySelectorAll('[data-set]').forEach(function (b) {
+        b.onclick = function () {
+          err.textContent = '';
+          busy(cardEl, true);
+          C.withTimeout(D.updateDoc(D.doc(db, 'bookings', id), { status: b.getAttribute('data-set'), updated: D.serverTimestamp() }), SAVE_TIMEOUT_MS)
+            .then(null, function (e) { busy(cardEl, false); err.textContent = C.errorText(e); });
+          /* წარმატებისას onSnapshot თვითონ გადახატავს ბარათს ახალი სტატუსით. */
+        };
+      });
+      var delBtn = cardEl.querySelector('[data-del]');
+      delBtn.onclick = function () {
+        var v = views.filter(function (x) { return x.id === id; })[0] || {};
+        if (!window.confirm('წავშალო მოთხოვნა: ' + (v.name || '') + ' · ' + (v.car || '') + '?\nწაშლა შეუქცევადია. გამოიყენეთ მხოლოდ სპამზე ან სატესტო ჩანაწერზე.')) return;
+        err.textContent = '';
+        busy(cardEl, true);
+        C.withTimeout(D.deleteDoc(D.doc(db, 'bookings', id)), SAVE_TIMEOUT_MS)
+          .then(null, function (e) { busy(cardEl, false); err.textContent = C.errorText(e); });
+      };
+    }
+  }).catch(function (e) {
+    root.innerHTML = '<div class="admin-note error" role="alert">გვერდი ვერ ჩაიტვირთა (' + esc(C.errorText ? C.errorText(e) : e) +
+      '). შეამოწმეთ ინტერნეტი.</div><button class="btn" type="button" onclick="location.reload()">თავიდან ცდა</button>';
+  });
+})();
