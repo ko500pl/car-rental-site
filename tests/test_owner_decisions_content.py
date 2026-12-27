@@ -228,14 +228,14 @@ class YoungDriverTests(_Site):
                      "hub": hub["sections"]["requirements"]["body"], "hub faq": hub["faq"][0]["a"],
                      "monthly": build.SEO_CAR_RENTAL["durations"]["monthly"][lang]["good_to_know"][2]}
             van = {"en": "commercial vans", "ka": "კომერციულ ფურგონ", "ru": "коммерческие фургоны",
-                   "fa": "ون تجاری", "he": "ואן מסחרי", "ar": "الفان التجاري"}[lang]
+                   "fa": "ون (?:تجاری|باری)", "he": "ואן מסחרי", "ar": "الفان التجاري"}[lang]
             for where, text in texts.items():
                 with self.subTest(lang=lang, where=where):
                     order = [(int(a), int(b)) for a, b in re.findall(self.BAND, text)]
                     self.assertEqual(order, sorted(self.terms(lang)))
                     self.assertEqual([int(m) for m in re.findall(self.MONEY, text)],
                                      [self.terms(lang)[b] for b in order])
-                    self.assertIn(van, text)
+                    self.assertRegex(text, van)
 
 
 class DeliveryTests(_Site):

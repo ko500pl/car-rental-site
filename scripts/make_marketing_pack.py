@@ -70,11 +70,12 @@ def service_lines(policy: dict) -> list[str]:
              "City delivery in Tbilisi: free" if "tbilisi" in (d.get("city_delivery_free_in") or []) else None]
     names = {"tbilisi-airport": "Tbilisi airport", "kutaisi-airport": "Kutaisi airport",
              "batumi-airport": "Batumi airport"}
+    free = {k: f", free from {n} days" for k, n in (d.get("free_from_days") or {}).items()}
     for key, fee in (d.get("airport_fee_gel") or {}).items():
         if fee is not None:
-            lines.append(f"{names.get(key, key)} delivery: {fee} GEL")
+            lines.append(f"{names.get(key, key)} delivery: {fee} GEL{free.get(key, '')}")
     for key, fee in (d.get("city_fee_gel") or {}).items():
-        lines.append(f"{key.title()} city delivery: {fee} GEL")
+        lines.append(f"{key.title()} city delivery: {fee} GEL{free.get(key, '')}")
     lines.append(f"Night delivery/return {d['night_from']}–{d['night_to']}: +{d['night_surcharge_gel']} GEL")
     if ow.get("available"):
         lines.append(f"One-way between Tbilisi, Kutaisi and Batumi: {ow['fee_gel']} GEL")

@@ -30,7 +30,7 @@ ka:
     price: '210'
   - name: მაღალი გამავლობის 4x4
     price: '240'
-  - name: მინივენი 7–8 ადგილი
+  - name: მინივენი 7–9 ადგილი
     price: '200'
   - name: კომერციული ფურგონი
     price: '185'
@@ -67,7 +67,7 @@ en:
     price: '210'
   - name: Off-road 4x4
     price: '240'
-  - name: Minivan, 7–8 seats
+  - name: Minivan, 7–9 seats
     price: '200'
   - name: Commercial van
     price: '185'
@@ -96,7 +96,7 @@ en:
     - 15 GEL/day for ages 23–25 on crossover/SUV/minivan; 25 GEL/day for ages 25–27 on business
       class/4x4
   - - Deposit
-    - 300–1,200 GEL depending on category, blocked on a card or taken in cash, and released within 3 business days
+    - '300–1,200 GEL depending on category: blocked on a card and released within 3 business days, or taken in cash and returned on the spot'
   - - Cross-border
     - Armenia (150 GEL) and Turkey (250 GEL, selected categories) allowed with permit arranged at
       least 48 hours ahead; Azerbaijan and Russia prohibited
@@ -139,7 +139,7 @@ ru:
     price: '210'
   - name: внедорожник 4x4
     price: '240'
-  - name: минивэн 7–8 мест
+  - name: минивэн 7–9 мест
     price: '200'
   - name: коммерческий фургон
     price: '185'
@@ -176,7 +176,7 @@ fa:
     price: '210'
   - name: آفرود 4x4
     price: '240'
-  - name: مینی‌ون، 7–8 نفره
+  - name: مینی‌ون، 7–9 نفره
     price: '200'
   - name: ون تجاری
     price: '185'
@@ -212,7 +212,7 @@ he:
     price: '210'
   - name: רכב שטח 4x4
     price: '240'
-  - name: מיניוואן, 7–8 מקומות
+  - name: מיניוואן, 7–9 מקומות
     price: '200'
   - name: ואן מסחרי
     price: '185'
@@ -248,7 +248,7 @@ ar:
     price: '210'
   - name: دفع رباعي 4x4
     price: '240'
-  - name: ميني فان، 7–8 مقاعد
+  - name: ميني فان، 7–9 مقاعد
     price: '200'
   - name: فان تجاري
     price: '185'

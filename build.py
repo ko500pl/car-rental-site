@@ -372,7 +372,12 @@ def young_driver_rows(pages):
     unknown = [n for n in names if n not in by_name]
     if unknown:
         raise ValueError(f"terms.yml [en]: no car category is called {unknown}")
-    return {by_name[n]: row for n, row in zip(names, rows)}
+    out = {by_name[n]: row for n, row in zip(names, rows)}
+    # დანამატის გარეშე კატეგორიასაც აქვს რიგი („—"): რიგის არარსებობა შეცდომაა.
+    missing = sorted({c["category"] for c in CARS.values()} - set(out))
+    if missing:
+        raise ValueError(f"terms.yml: young-driver table has no row for {missing}")
+    return out
 
 
 YOUNG_DRIVER = young_driver_rows(PAGES["terms"])
@@ -4190,13 +4195,13 @@ LAND_UI = {
            "c2t": "טיולים מוכנים", "c2d": "קחו מסלול מוכן באזורי גאורגיה",
            "c3t": "להזמין רכב", "c3d": "מצאו והזמינו את הרכב שמתאים למסלול",
            "c4t": "להצטרף לקהילה", "c4d": "שתפו ידע, מצאו שותפים ומקומות חדשים",
-           "s1": "מקומות", "s2": "רכבים", "s3": "נקודות איסוף", "s4": "תמיכה בדרך", "s4v": "24/7", "cta": "לצפות ברכבים", "cta2": "לאן נוסעים היום"},
+           "s1": "מקומות", "s2": "רכבים", "s3": "נקודות איסוף", "s4": "סיוע בדרכים", "s4v": "24/7", "cta": "לצפות ברכבים", "cta2": "לאן נוסעים היום"},
     "ar": {"h1": "ما خطتك اليوم؟", "lead": "اختر ما يناسبك وابدأ رحلتك في جورجيا",
            "c1t": "خطط رحلتك بنفسك", "c1d": "ارسم مسارك، اختر الأماكن ووزّع الأيام",
            "c2t": "جولات جاهزة", "c2d": "اختر مساراً جاهزاً في مناطق جورجيا",
            "c3t": "احجز سيارة", "c3d": "اعثر على السيارة المناسبة لمسارك واحجزها",
            "c4t": "انضم إلى المجتمع", "c4d": "شارك خبرتك، واعثر على رفقاء وأماكن جديدة",
-           "s1": "أماكن للزيارة", "s2": "سيارات", "s3": "نقاط استلام", "s4": "مساندة على الطريق", "s4v": "24/7", "cta": "شاهد السيارات", "cta2": "إلى أين اليوم"},
+           "s1": "أماكن للزيارة", "s2": "سيارات", "s3": "نقاط استلام", "s4": "المساعدة على الطريق", "s4v": "24/7", "cta": "شاهد السيارات", "cta2": "إلى أين اليوم"},
 }
 
 _LAND_ICONS = {
@@ -4662,8 +4667,11 @@ def policy_facts(lang):
         add("insurance", v)
     dep = P.get("deposit") or {}
     if dep.get("released_days"):
-        add("deposit", f'{su("deposit_" + str(dep.get("method", "card_hold")), lang) or "card hold"}'
-                       f' · {dep["released_days"]} {su("working_days", lang) or "working days"}')
+        v = (f'{su("deposit_card_hold", lang) or "card hold"}'
+             f' · {dep["released_days"]} {su("working_days", lang) or "working days"}')
+        if dep.get("cash_accepted"):     # ნაღდი ადგილზევე ბრუნდება, ვადა მხოლოდ ბარათისაა
+            v += f'; {su("deposit_cash", lang) or "cash is returned on the spot"}'
+        add("deposit", v)
     can = P.get("cancellation") or {}
     if can.get("free_until_hours"):
         add("cancellation", f'{su("free_until", lang) or "Free until"} '

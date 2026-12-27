@@ -594,7 +594,7 @@ collections:
           - {label: "დაჯავშნის მოთხოვნები ჩართულია", name: enabled, widget: boolean, default: true}
           - {label: "გადახდა სავალდებულოა დადასტურებამდე", name: payment_required, widget: boolean, default: false}
           - {label: "ვალუტა", name: currency, widget: select, options: [GEL], default: GEL}
-          - {label: "გაგრძელების შეთავაზება ჩართულია", name: extension_enabled, widget: boolean, default: true}
+          - {label: "გაგრძელების შეთავაზება ჩართულია", name: extension_enabled, widget: boolean, default: false}
           - {label: "რამდენი საათით ადრე გამოჩნდეს შეთავაზება", name: extension_offer_before_end_hours, widget: number, value_type: int, min: 1, max: 72, default: 24}
           - {label: "დამატებითი დღეების მინიმუმი", name: extension_min_days, widget: number, value_type: int, min: 0, max: 30, default: 1}
           - {label: "დამატებითი დღეების მაქსიმუმი", name: extension_max_days, widget: number, value_type: int, min: 0, max: 30, default: 2}

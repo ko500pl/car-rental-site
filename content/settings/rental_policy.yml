@@ -78,6 +78,13 @@ delivery:
   city_fee_gel:
     kutaisi: 40                 # was 50 — pricing.yml "Kutaisi, city centre" is 40
     batumi: 40                  # was 50 — pricing.yml "Batumi, city centre" is 40
+  free_from_days:               # rental length from which the fee is 0 — the
+                                 # delivery table in pricing.yml
+    tbilisi-airport: 3
+    kutaisi-airport: 5
+    batumi-airport: 5
+    kutaisi: 5
+    batumi: 5
   night_surcharge_gel: 40       # was 20 — faq.yml and pricing.yml agree on 40
   night_from: "22:00"
   night_to: "07:00"             # was 08:00 — faq.yml and pricing.yml agree on 07:00

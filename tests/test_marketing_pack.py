@@ -69,6 +69,23 @@ class MarketingPackTests(unittest.TestCase):
         self.assertIn(f"One-way between Tbilisi, Kutaisi and Batumi: {policy['one_way']['fee_gel']} GEL",
                       self.files["LISTINGS_PACK.md"])
 
+    def test_delivery_fees_state_when_they_become_free(self):
+        """Every fee line carries the threshold of the pricing page's table."""
+        blocks = yaml.safe_load((ROOT / "content/pages/pricing.yml").read_text(encoding="utf-8"))["en"]["blocks"]
+        table = next(b for b in blocks if b.get("caption") == "Delivery charges by location")
+        first_day = [int("".join(c for c in h.split("–")[0] if c.isdigit())) for h in table["head"][1:]]
+        rows = {r["cells"][0]: r["cells"][1:] for r in table["rows"]}
+        for label, row in (("Tbilisi airport", "Tbilisi Airport (TBS)"), ("Kutaisi airport", "Kutaisi Airport (KUT)"),
+                           ("Batumi airport", "Batumi Airport (BUS)"),
+                           ("Kutaisi city", "Batumi / Kutaisi, city centre"),
+                           ("Batumi city", "Batumi / Kutaisi, city centre")):
+            free = first_day[rows[row].index("Free")]
+            fee = rows[row][0].split()[0]
+            for text in (self.files["LISTINGS_PACK.md"],
+                         (ROOT / "docs/marketing/LISTINGS_PACK.md").read_text(encoding="utf-8")):
+                self.assertIn(f"- {label} delivery: {fee} GEL, free from {free} days\n", text)
+                self.assertNotIn(f"- {label} delivery: {fee} GEL\n", text)
+
     def test_no_incentive_words(self):
         text = self.files["REVIEW_REQUEST_TEMPLATES.md"].lower()
         for word in ("discount", "скидк", "ფასდაკლ", "הנחה", "خصم", "تخفیف", "bonus", "бонус"):
