@@ -88,6 +88,12 @@ async function check(label, expectAllow, p) {
 (async () => {
   try { await fetch(HOST + '/'); } catch (e) { console.log('SKIP: Firestore ემულატორი არ პასუხობს ' + HOST + ' (' + e.message + ')'); process.exit(0); }
 
+  /* ჩანაწერების სახელები მუდმივია და create „არ არსებობს"-ს ითხოვს: წინა გაშვების
+     ნარჩენი ALREADY_EXISTS-ს იძლეოდა და წესების შეცდომას ჰგავდა. ვასუფთავებთ.
+     ეს მისამართი მხოლოდ ემულატორს აქვს და მხოლოდ demo-rentup-ს ეხება. */
+  const wiped = await fetch(`${HOST}/emulator/v1/${DB}/documents`, { method: 'DELETE' });
+  if (!wiped.ok) throw new Error('ემულატორის ბაზა ვერ გასუფთავდა: HTTP ' + wiped.status);
+
   console.log('— ჯავშანი: რასაც საიტი წერს, უნდა გადიოდეს');
   await check('ზუსტად booking.js-ის ჩანაწერი (created = სერვერის დრო)', true, create(tA, 'bookings/b1', booking(A), ['created']));
   await check('იგივე priceSource-ის გარეშე (ძველი, ქეშირებული გვერდი)', true, create(tA, 'bookings/b2', without(booking(A), 'priceSource'), ['created']));

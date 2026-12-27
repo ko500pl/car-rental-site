@@ -92,6 +92,13 @@ def site_booking(uid: str) -> dict:
     }
 
 
+def least_booking(uid: str) -> dict:
+    """The minimal document static/booking.js retries with (``least``) when the
+    rules refuse the full one — the safety net that keeps the lead."""
+    keep = ("uid", "carSlug", "start", "end", "days", "name", "phone", "status", "paymentStatus")
+    return {k: v for k, v in site_booking(uid).items() if k in keep}
+
+
 def probe(key: str, token: str, uid: str, doc: dict, server_created: bool = True) -> str:
     booking = {
         "update": {"name": f"{DOCS_ROOT}/bookings/{rid()}", "fields": {k: enc(v) for k, v in doc.items()}},
@@ -131,6 +138,7 @@ def main() -> int:
         ("ფასის გარეშე მოთხოვნა (carSlug any, priceSource none)", "ALLOW",
          dict(site_booking(uid), carSlug="any", carName="", dailyRateGel=0, rentalGel=0,
               depositGel=0, paymentDueGel=0, priceSource="none"), True),
+        ("მინიმალური ჩანაწერი (booking.js-ის ხელახალი ცდა სრულის უარყოფის მერე)", "ALLOW", least_booking(uid), True),
         ("სხვისი uid — უნდა იჭრებოდეს", "DENY", dict(site_booking(uid), uid="someone-else"), True),
         ("status 'confirmed' შექმნისას — უნდა იჭრებოდეს", "DENY", dict(site_booking(uid), status="confirmed"), True),
         ("created სერვერის დროის გარეშე (ყალბი ჩანაწერი) — უნდა იჭრებოდეს", "DENY", site_booking(uid), False),
