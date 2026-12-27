@@ -76,7 +76,7 @@
         if (i < 0) return;
         var k = kv.slice(0, i), v = kv.slice(i + 1);
         if (k === 's' && /^\d{4}-\d{2}-\d{2}$/.test(v)) st.start = v;
-        if (k === 'd') st.days = Math.max(1, Math.min(14, parseInt(v, 10) || st.days));
+        if (k === 'd') st.days = Math.max(1, Math.min(366, parseInt(v, 10) || st.days));
       });
       var d0 = new Date(st.start);
       if (!isNaN(d0)) st.end = iso(new Date(d0.getTime() + (st.days - 1) * 864e5));

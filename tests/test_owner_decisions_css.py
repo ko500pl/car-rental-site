@@ -101,6 +101,10 @@ class PhoneLayout(unittest.TestCase):
         self.assertDecl(".dow .dow-detail", "z-index:1001")
         self.assertDecl(".dow .dow-places", "max-height:80vh")
 
+    def test_map_layers_stay_under_the_tours_drawer(self):
+        # დეტალების ბარათი (1001) და Leaflet-ის მართვა drawer-ს (900) ფარავდა.
+        self.assertDecl(".dow .dow-mapcol", "isolation:isolate")
+
     def test_header_logo_is_44px(self):
         self.assertDecl(".head-top .logo", "min-height:44px")
 

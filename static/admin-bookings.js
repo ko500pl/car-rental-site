@@ -97,7 +97,9 @@
   var LOW = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ';
   function lowPrice(d) {
     var rate = Number(d.dailyRateGel), least = Number(((window.FH_ADMIN_CFG || {}).rates || {})[d.carSlug]);
-    return rate > 0 && rate < least ? LOW : '';
+    /* ჯამიც მოწმდება: ნორმალური დღიური ფასი პატარა ჯამს ვერ დამალავს. დიალოგი ჯამს ამრგვალებს. */
+    var days = Number(d.days), rental = Number(d.rentalGel);
+    return (rate > 0 && rate < least) || (days > 0 && rental < Math.round(least * days)) ? LOW : '';
   }
 
   /* Firestore-ის დოკუმენტი → ის, რაც ბარათზე იწერება. */

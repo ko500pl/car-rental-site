@@ -2520,6 +2520,8 @@ html[dir="rtl"] .road-pass-brand img{{object-position:right center}}
   .dow .dow-routepanel .dow-stop{{flex-wrap:wrap}}
   .dow .dow-routepanel .dow-stop b{{flex:1 1 calc(100% - 40px)}}
   .dow .dow-mapcol .leaflet-bar a{{width:44px;height:44px;line-height:44px}}
+  /* ბარათი და Leaflet-ის მართვა რუკის შიგნით რჩება — ტურების პანელს ზემოდან არ ეფარება. */
+  .dow .dow-mapcol{{isolation:isolate}}
   .dow .dow-detail{{top:66px;width:min(308px,calc(100% - 20px));z-index:1001}}
   .dow .dow-status{{top:106px;left:66px;right:8px;transform:none;line-height:1.35}}
   /* 44px-იანი ზუმი ზედა რიგის პირველ გაჩერებას ფარავდა — რიგის ქვემოთ ჩადის. */

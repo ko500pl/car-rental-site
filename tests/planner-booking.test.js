@@ -70,7 +70,7 @@ function boot(file, opts) {
   const w = {
     EXP: { pts: PTS, towns: [{ s: 'town:tbilisi', n: 'თბილისი', k: 'city', t: '', la: 41.7, lo: 44.8, names: [] }], chunks: {} },
     PLANNER_DATA: { fleet: FLEET, standardTours: [] },
-    DOWT: words, DOAT: words, WX: null, L: chain(), innerWidth: 390,
+    DOWT: words, DOAT: words, TRIPT: words, WX: null, L: chain(), innerWidth: 390,
     FH_CFG: Object.assign({ whatsapp: '995597555565', cars: Object.assign({}, CARS) }, opts.cfg), addEventListener() {}, matchMedia() { return { matches: false, addEventListener() {} }; },
   };
   if (opts.booking) w.FH_BOOKING = opts.booking;
@@ -245,6 +245,17 @@ test('თვეზე გრძელი ქირა: დღეების მ
   // იგივე ბმული დამგეგმავშიც იგივე თარიღებით იხსნება.
   const q = boot('workspace.js', { hash: '#trip=' + encodeURIComponent('ananuri;s=' + YEAR + '-05-01;d=46') });
   assert.strictEqual(q.$('dowend').value, YEAR + '-06-15');
+});
+
+test('თვეზე გრძელი ტურის ბმული იმავე თარიღებით იხსნება /trip/-ზე და /app/-ზე', () => {
+  const hash = '#trip=' + encodeURIComponent('ananuri;o=თბილისი;s=' + YEAR + '-05-01;d=46;h=8;p=2');
+  const t = boot('trip.js', { hash: hash });
+  assert.ok(t.$('triplead').textContent.includes(YEAR + '-05-01 – ' + YEAR + '-06-15 · 46 '), t.$('triplead').textContent);
+  const a = boot('app-mobile.js', { hash: hash });
+  assert.strictEqual(a.$('doaend').value, YEAR + '-06-15');
+  assert.strictEqual(a.$('doadays').textContent, '46 day');
+  // უაზროდ დიდი რიცხვი ისევ იკვეცება, დამგეგმავის ზღვარზე.
+  assert.ok(boot('trip.js', { hash: hash.replace('46', '9999') }).$('triplead').textContent.includes(' · 366 '));
 });
 
 test('გაუქმება თარიღებსაც აბრუნებს, არა მხოლოდ დღეების რიცხვს', () => {

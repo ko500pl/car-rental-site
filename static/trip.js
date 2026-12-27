@@ -59,7 +59,7 @@
         var k = kv.slice(0, i), v = kv.slice(i + 1);
         if (k === 'o') st.originName = v;
         if (k === 's' && /^\d{4}-\d{2}-\d{2}$/.test(v)) st.start = v;
-        if (k === 'd') st.days = Math.max(1, Math.min(30, parseInt(v, 10) || 3));
+        if (k === 'd') st.days = Math.max(1, Math.min(366, parseInt(v, 10) || 3));
         if (k === 'h') st.hours = Math.max(1, Math.min(14, parseFloat(v) || 8));
         if (k === 'p') st.people = Math.max(1, Math.min(12, parseInt(v, 10) || 2));
       });

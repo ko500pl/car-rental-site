@@ -161,6 +161,27 @@ test('დაბალი ფასი: გაფრთხილება მხ�
   assert.strictEqual(load().B.view('x', doc({ dailyRateGel: 1 }), Date.now()).lowPrice, '', 'ტარიფები გვერდზე არ არის');
 });
 
+test('დაბალი ჯამი: ნორმალური დღიური ფასი პატარა ჯამს ვერ მალავს', () => {
+  const { B } = load({ 'toyota-prius': 56 });
+  const low = (o) => B.view('x', doc(Object.assign({ dailyRateGel: 75 }, o)), Date.now()).lowPrice;
+  const TEXT = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ';
+  assert.strictEqual(low({ days: 3, rentalGel: 1 }), TEXT);
+  assert.strictEqual(low({ days: 30, rentalGel: 1679 }), TEXT);
+  assert.strictEqual(low({ days: 30, rentalGel: 1680 }), '');
+  assert.strictEqual(low({ days: 3, rentalGel: 225 }), '');
+  assert.strictEqual(low({ days: 3, rentalGel: 1, dailyRateGel: undefined }), TEXT, 'დღიური ფასი საერთოდ არ წერია');
+  for (const o of [{ carSlug: 'any' }, { carSlug: undefined }, { carSlug: null }, { carSlug: 'constructor' },
+    { carSlug: 'audi-q5' }, { days: undefined }, { days: 0 }, { days: -3 }, { days: 'x' }, { days: null }, { days: {} }]) {
+    assert.strictEqual(low(Object.assign({ days: 3, rentalGel: 1 }, o)), '', JSON.stringify(o));
+  }
+  assert.strictEqual(low({ days: 3, rentalGel: 0, priceSource: 'none' }), '', 'ფასის გარეშე');
+  assert.strictEqual(low({ days: 3, rentalGel: undefined }), '', 'ჯამის გარეშე');
+  assert.strictEqual(load().B.view('x', doc({ days: 3, rentalGel: 1 }), Date.now()).lowPrice, '', 'ტარიფები გვერდზე არ არის');
+  // განაკვეთი მთელი რიცხვი შეიძლება არ იყოს: დიალოგი ჯამს ამრგვალებს.
+  const f = load({ 'toyota-prius': 56.1 }).B;
+  assert.strictEqual(f.view('x', doc({ dailyRateGel: 56.1, days: 3, rentalGel: 168 }), Date.now()).lowPrice, '');
+});
+
 test('created: Firestore Timestamp, {seconds}, ISO სტრიქონი და არარსებული', () => {
   const { C } = load();
   assert.strictEqual(C.iso({ toDate: function () { return new Date('2026-12-26T19:07:00Z'); } }), '2026-12-26T19:07:00.000Z');
