@@ -28,6 +28,7 @@ ka:
   - type: table
     rowhead: true
     caption: იგივე ტარიფები აშშ დოლარში (საორიენტაციოდ, ეროვნული ბანკის კურსით)
+    caption_fallback: იგივე ტარიფები აშშ დოლარში (საორიენტაციოდ)
     head:
     - კატეგორია
     - 1–6 დღე
@@ -255,6 +256,7 @@ en:
   - type: table
     rowhead: true
     caption: The same rates in US dollars (indicative, at the National Bank of Georgia rate)
+    caption_fallback: The same rates in US dollars (indicative)
     head:
     - Category
     - 1–6 days
@@ -482,6 +484,7 @@ ru:
   - type: table
     rowhead: true
     caption: Те же тарифы в долларах США (ориентировочно, по курсу Национального банка)
+    caption_fallback: Те же тарифы в долларах США (ориентировочно)
     head:
     - Категория
     - 1–6 дней
@@ -708,6 +711,7 @@ fa:
   - type: table
     rowhead: true
     caption: همان نرخ‌ها به دلار آمریکا (تقریبی، با نرخ بانک ملی گرجستان)
+    caption_fallback: همان نرخ‌ها به دلار آمریکا (تقریبی)
     head:
     - کلاس
     - 1–6 روز
@@ -848,7 +852,7 @@ fa:
     - فرانشیز با SCDW
     rows:
     - cells:
-      - کلاس اقتصادی
+      - کلاس اکونومی
       - 300 ₾
       - 300 ₾
       - 0 ₾
@@ -873,7 +877,7 @@ fa:
       - 1 000 ₾
       - 0 ₾
     - cells:
-      - ون تجاری
+      - ون باری
       - 800 ₾
       - 800 ₾
       - 0 ₾
@@ -934,6 +938,7 @@ he:
   - type: table
     rowhead: true
     caption: אותם תעריפים בדולר אמריקאי (להתרשמות, לפי שער הבנק הלאומי)
+    caption_fallback: אותם תעריפים בדולר אמריקאי (להתרשמות)
     head:
     - קטגוריה
     - 1–6 ימים
@@ -1158,6 +1163,7 @@ ar:
   - type: table
     rowhead: true
     caption: الأسعار نفسها بالدولار الأمريكي (تقديرية، وفق سعر البنك الوطني)
+    caption_fallback: الأسعار نفسها بالدولار الأمريكي (تقديرية)
     head:
     - الفئة
     - 1–6 أيام

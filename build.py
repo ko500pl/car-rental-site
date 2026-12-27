@@ -545,6 +545,10 @@ def fill_category_figures(node, lang):
         out = {k: fill_category_figures(v, lang) for k, v in node.items()}
         if node.get("type") == "table" and node.get("source"):
             out["rows"] = category_rows(node["source"], lang)
+            # The dollar column names the National Bank only when the rate is the bank's.
+            plain = out.pop("caption_fallback", None)
+            if plain and USD.get("source") != "nbg.gov.ge":
+                out["caption"] = plain
         return out
     return node
 
@@ -614,6 +618,26 @@ def inline(s, lang="ka"):
     s = E(s)
     s = _LINK.sub(lambda m: f'<a href="{localize_href(m.group(2), lang)}">{m.group(1)}</a>', s)
     return _BOLD.sub(r"<strong>\1</strong>", s)
+
+
+_NUM = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,:٫٬]\d+)*)"
+_NUM_RANGE = re.compile(rf"(?<![\d\u200e\u2066])(?<!\d[.,:٫٬]){_NUM}(?:[-–]{_NUM})+[%٪]?"
+                        # "30+", but not a sum ("75+12") or a phone ("+995 …")
+                        rf"|(?<![\dA-Za-z+\u2066])(?<!\d[.,:٫٬]){_NUM}\+(?!\s*[\d+])")
+_TEXT_OR_CODE = re.compile(r"<(script|style|textarea|pre|code)\b.*?</\1>|<[^>]*>|[^<]+", re.S)
+_RTL_PAGE = re.compile(r'<!doctype html>\s*<html[^>]*\bdir="rtl"', re.I)
+
+
+def isolate_ranges(source):
+    """A bare "5–7" is drawn as "7–5" in right-to-left text, and "30+" as "+30".
+    Every such range in the visible text gets invisible isolate marks (LRI…PDI), which unlike a tag
+    never split a flex item; tags, attributes and scripts are left alone.
+    Arabic-Indic digits swap even inside an isolate, so they need an override."""
+    def mark(m):
+        x = m.group()
+        return f"\u2066\u202d{x}\u202c\u2069" if re.search("[٠-٩]", x) else f"\u2066{x}\u2069"
+    return _TEXT_OR_CODE.sub(
+        lambda m: m.group() if m.group().startswith("<") else _NUM_RANGE.sub(mark, m.group()), source)
 
 
 _LTRISH = re.compile(r"^[+()\d][\d\s\-()+./]*$|@|^https?://|^www\.")
@@ -6471,6 +6495,9 @@ document.addEventListener('click',function(e){{var b=e.target.closest('[data-acc
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if path.endswith(".html") and _RTL_PAGE.match(data):
+        head, body_tag, rest = data.partition("<body")
+        data = head + body_tag + isolate_ranges(rest)
     with open(path, "w", encoding="utf-8") as f:
         f.write(data)
 

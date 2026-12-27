@@ -116,18 +116,25 @@ strong{{font-weight:700;color:var(--ink)}}
 .crumbs li+li::before{{content:"›";margin-inline-end:7px;color:var(--line)}}
 
 /* Tables */
-.tbl-wrap{{overflow-x:auto;margin:0 0 22px;border:1px solid var(--line);border-radius:var(--radius)}}
+/* Edge shadow while there is more table to swipe to: the two "local" covers move
+   with the table and hide the shadow once that edge is reached. */
+.tbl-wrap{{overflow-x:auto;margin:0 0 22px;border:1px solid var(--line);border-radius:var(--radius);
+  background:linear-gradient(90deg,var(--surface) 40%,transparent) 0 0/44px 100% no-repeat local,
+  linear-gradient(270deg,var(--surface) 40%,transparent) 100% 0/44px 100% no-repeat local,
+  linear-gradient(90deg,rgba(13,43,69,.24),transparent) 0 0/18px 100% no-repeat scroll,
+  linear-gradient(270deg,rgba(13,43,69,.24),transparent) 100% 0/18px 100% no-repeat scroll,var(--surface)}}
+.tbl-wrap table{{background:transparent}}
+.branches bdi{{white-space:nowrap}}
 /* სერიფი სათაურებისა და ფასებისთვისაა. კონტროლი, ფორმა და ცხრილის უჯრა
    სხეულის შრიფტზე რჩება — 12–14px-ზე სერიფის მოდულაცია ხმაურად იქცევა და
    ღილაკი, რომელიც სარედაქციო ტექსტივით იკითხება, ღილაკად აღარ იკითხება.
    ცალკე წესია და არა იმედი: h3 ბარათის შიგნით ან `.facts` ფორმაში ადვილად
    აღმოჩნდება.
 
-   ცხრილს გაბუნდოვნებული კიდე ვერ მივეცი: სტანდარტული ხერხი ფენებს
-   სკროლერის ფონზე დებს, `table` კი თავად ხატავს `--surface`-ს მთელ
-   სიგანეზე და ფარავს. მუშა ვარიანტი HTML-ის შეცვლას ან JS-ს ითხოვს —
-   ზედმეტია, რადგან შიგთავსი ისედაც მისაწვდომია. ნახევრად მომუშავე ნიშანი
-   არარსებობაზე უარესია. */
+   ცხრილის გადაფურცვლის ნიშანი (ზემოთ, `.tbl-wrap`): ჩრდილი სკროლერის ფონია,
+   ამიტომ `.tbl-wrap table` გამჭვირვალეა. ჩრდილი მხოლოდ სხეულის რიგებზე ჩანს —
+   წარწერას (`caption`) და სათაურის რიგს (`thead th`) საკუთარი მკვრივი ფონი აქვს
+   და ფარავს. */
 button,input,select,textarea,.btn,.chip,.tag,label,th,td,
 .head-tabs,.nav-more summary,.breadcrumbs{{font-family:var(--font)}}
 table{{border-collapse:collapse;width:100%;font-size:15.5px;background:var(--surface)}}

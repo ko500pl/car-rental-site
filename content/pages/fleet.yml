@@ -12,6 +12,15 @@ ka:
     ტიპური მოდელები, მახასიათებლები და დღიური ტარიფი.
   blocks:
   - type: h2
+    text: 'ეკონომ კლასი — {price:economy} ₾-დან დღეში'
+  - type: p
+    text: >-
+      ყველაზე მოთხოვნადი კატეგორია. შესაფერისია ქალაქში გადაადგილებისთვის და ასფალტიან გზებზე მოგზაურობისთვის:
+      თბილისი–კახეთი, თბილისი–ბათუმი, თბილისი–ბორჯომი. ჰიბრიდული მოდელები საწვავს მნიშვნელოვნად ზოგავს
+      — თბილისი–ბათუმის მარშრუტი (370 კმ) დაახლოებით 55 ლარის საწვავად ჯდება.
+  - type: cars
+    category: economy
+  - type: h2
     text: კატეგორიების შედარება
   - type: table
     rowhead: true
@@ -25,15 +34,6 @@ ka:
     - ტარიფი
     source: fleet_specs
     rows: []
-  - type: h2
-    text: 'ეკონომ კლასი — {price:economy} ₾-დან დღეში'
-  - type: p
-    text: >-
-      ყველაზე მოთხოვნადი კატეგორია. შესაფერისია ქალაქში გადაადგილებისთვის და ასფალტიან გზებზე მოგზაურობისთვის:
-      თბილისი–კახეთი, თბილისი–ბათუმი, თბილისი–ბორჯომი. ჰიბრიდული მოდელები საწვავს მნიშვნელოვნად ზოგავს
-      — თბილისი–ბათუმის მარშრუტი (370 კმ) დაახლოებით 55 ლარის საწვავად ჯდება.
-  - type: cars
-    category: economy
   - type: h2
     text: 'კროსოვერი და SUV — {price:suv} ₾-დან დღეში'
   - type: p
@@ -108,6 +108,15 @@ en:
     are the typical models, specifications and daily rates for each category.
   blocks:
   - type: h2
+    text: 'Economy class — from {price:economy} ₾ per day'
+  - type: p
+    text: >-
+      Our most popular category. Ideal for getting around the city and for trips on paved roads: Tbilisi–Kakheti,
+      Tbilisi–Batumi, Tbilisi–Borjomi. The hybrid models save a great deal of fuel — the Tbilisi–Batumi
+      run (370 km) costs roughly 55 GEL in fuel.
+  - type: cars
+    category: economy
+  - type: h2
     text: Category comparison
   - type: table
     rowhead: true
@@ -121,15 +130,6 @@ en:
     - Rate
     source: fleet_specs
     rows: []
-  - type: h2
-    text: 'Economy class — from {price:economy} ₾ per day'
-  - type: p
-    text: >-
-      Our most popular category. Ideal for getting around the city and for trips on paved roads: Tbilisi–Kakheti,
-      Tbilisi–Batumi, Tbilisi–Borjomi. The hybrid models save a great deal of fuel — the Tbilisi–Batumi
-      run (370 km) costs roughly 55 GEL in fuel.
-  - type: cars
-    category: economy
   - type: h2
     text: 'Crossovers and SUVs — from {price:suv} ₾ per day'
   - type: p
@@ -201,6 +201,15 @@ ru:
     каждой категории, характеристики и суточный тариф.
   blocks:
   - type: h2
+    text: 'Эконом-класс — от {price:economy} ₾ в сутки'
+  - type: p
+    text: >-
+      Самая востребованная категория. Подходит для передвижения по городу и поездок по асфальтированным
+      дорогам: Тбилиси–Кахетия, Тбилиси–Батуми, Тбилиси–Боржоми. Гибридные модели заметно экономят топливо
+      — маршрут Тбилиси–Батуми (370 км) обходится примерно в 55 лари на бензин.
+  - type: cars
+    category: economy
+  - type: h2
     text: Сравнение категорий
   - type: table
     rowhead: true
@@ -214,15 +223,6 @@ ru:
     - Тариф
     source: fleet_specs
     rows: []
-  - type: h2
-    text: 'Эконом-класс — от {price:economy} ₾ в сутки'
-  - type: p
-    text: >-
-      Самая востребованная категория. Подходит для передвижения по городу и поездок по асфальтированным
-      дорогам: Тбилиси–Кахетия, Тбилиси–Батуми, Тбилиси–Боржоми. Гибридные модели заметно экономят топливо
-      — маршрут Тбилиси–Батуми (370 км) обходится примерно в 55 лари на бензин.
-  - type: cars
-    category: economy
   - type: h2
     text: 'Кроссоверы и SUV — от {price:suv} ₾ в сутки'
   - type: p
@@ -286,7 +286,7 @@ ru:
 fa:
   title: ناوگان — خودروهایی که اجاره می‌دهیم | RentUp
   desc: >-
-    17 خودرو در 6 کلاس: اقتصادی، کراس‌اوور، بیزنس، آفرود 4x4، مینی‌ون و ون تجاری. مشخصات فنی،
+    17 خودرو در 6 کلاس: اکونومی، کراس‌اوور، بیزنس، آفرود 4x4، مینی‌ون و ون باری. مشخصات فنی،
     تعداد صندلی و نرخ روزانه هر کلاس.
   keywords: ناوگان اجاره خودرو گرجستان, اجاره ماشین تفلیس, اجاره تویوتا پریوس, اجاره لندکروزر پرادو, اجاره
     مینی‌ون تفلیس
@@ -295,6 +295,15 @@ fa:
     ناوگان ما 17 خودرو در شش کلاس دارد. در ادامه، مدل‌های رایج، مشخصات
     و نرخ روزانه هر کلاس آمده است.
   blocks:
+  - type: h2
+    text: 'کلاس اکونومی — از {price:economy} ₾ در روز'
+  - type: p
+    text: >-
+      محبوب‌ترین کلاس ما. مناسب برای تردد در شهر و سفر در جاده‌های آسفالت: تفلیس–کاختی، تفلیس–باتومی،
+      تفلیس–بورجومی. مدل‌های هیبریدی سوخت بسیار کمی مصرف می‌کنند — مسیر تفلیس–باتومی (370 کیلومتر) حدود
+      55 لاری سوخت می‌برد.
+  - type: cars
+    category: economy
   - type: h2
     text: مقایسه کلاس‌ها
   - type: table
@@ -309,15 +318,6 @@ fa:
     - نرخ
     source: fleet_specs
     rows: []
-  - type: h2
-    text: 'کلاس اقتصادی — از {price:economy} ₾ در روز'
-  - type: p
-    text: >-
-      محبوب‌ترین کلاس ما. مناسب برای تردد در شهر و سفر در جاده‌های آسفالت: تفلیس–کاختی، تفلیس–باتومی،
-      تفلیس–بورجومی. مدل‌های هیبریدی سوخت بسیار کمی مصرف می‌کنند — مسیر تفلیس–باتومی (370 کیلومتر) حدود
-      55 لاری سوخت می‌برد.
-  - type: cars
-    category: economy
   - type: h2
     text: 'کراس‌اوورها و شاسی‌بلندها — از {price:suv} ₾ در روز'
   - type: p
@@ -350,7 +350,7 @@ fa:
   - type: cars
     category: minivan
   - type: h2
-    text: 'ون‌های تجاری — از {price:van} ₾ در روز'
+    text: 'ون‌های باری — از {price:van} ₾ در روز'
   - type: p
     text: >-
       برای شرکت‌های ساختمانی، خرده‌فروشی و لجستیک. با قراردادهای سازمانی ماهانه و سالانه ارائه می‌شود
@@ -389,6 +389,15 @@ he:
     היומיים של כל קטגוריה.
   blocks:
   - type: h2
+    text: 'מחלקת אקונומי — החל מ-{price:economy} ₾ ליום'
+  - type: p
+    text: >-
+      הקטגוריה הפופולרית ביותר שלנו. מושלמת לנסיעה בעיר ולטיולים בכבישים סלולים: טביליסי–קחתי, טביליסי–בטומי,
+      טביליסי–בורג'ומי. הדגמים ההיברידיים חוסכים דלק רב — הנסיעה טביליסי–בטומי (370 ק"מ) עולה כ-55 לארי
+      בדלק.
+  - type: cars
+    category: economy
+  - type: h2
     text: השוואת קטגוריות
   - type: table
     rowhead: true
@@ -402,15 +411,6 @@ he:
     - תעריף
     source: fleet_specs
     rows: []
-  - type: h2
-    text: 'מחלקת אקונומי — החל מ-{price:economy} ₾ ליום'
-  - type: p
-    text: >-
-      הקטגוריה הפופולרית ביותר שלנו. מושלמת לנסיעה בעיר ולטיולים בכבישים סלולים: טביליסי–קחתי, טביליסי–בטומי,
-      טביליסי–בורג'ומי. הדגמים ההיברידיים חוסכים דלק רב — הנסיעה טביליסי–בטומי (370 ק"מ) עולה כ-55 לארי
-      בדלק.
-  - type: cars
-    category: economy
   - type: h2
     text: 'קרוסאוברים ורכבי SUV — החל מ-{price:suv} ₾ ליום'
   - type: p
@@ -478,6 +478,15 @@ ar:
     والأسعار اليومية لكل فئة.
   blocks:
   - type: h2
+    text: 'الفئة الاقتصادية — من {price:economy} ₾ في اليوم'
+  - type: p
+    text: >-
+      فئتنا الأكثر طلباً. مثالية للتنقل داخل المدينة وللرحلات على الطرق المعبّدة: تبليسي–كاخيتي، تبليسي–باتومي،
+      تبليسي–بورجومي. وتوفّر الطرازات الهجينة كثيراً من الوقود — فرحلة تبليسي–باتومي (370 كم) تكلّف نحو
+      55 لاري وقوداً.
+  - type: cars
+    category: economy
+  - type: h2
     text: مقارنة الفئات
   - type: table
     rowhead: true
@@ -491,15 +500,6 @@ ar:
     - السعر
     source: fleet_specs
     rows: []
-  - type: h2
-    text: 'الفئة الاقتصادية — من {price:economy} ₾ في اليوم'
-  - type: p
-    text: >-
-      فئتنا الأكثر طلباً. مثالية للتنقل داخل المدينة وللرحلات على الطرق المعبّدة: تبليسي–كاخيتي، تبليسي–باتومي،
-      تبليسي–بورجومي. وتوفّر الطرازات الهجينة كثيراً من الوقود — فرحلة تبليسي–باتومي (370 كم) تكلّف نحو
-      55 لاري وقوداً.
-  - type: cars
-    category: economy
   - type: h2
     text: 'الكروس أوفر وسيارات SUV — من {price:suv} ₾ في اليوم'
   - type: p
