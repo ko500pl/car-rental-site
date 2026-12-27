@@ -76,6 +76,9 @@
     return document.documentElement.dir !== 'rtl' ? s :
       String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
   }
+  /* ჯავშანში და WhatsApp-ში მიმართულების უხილავი ნიშანი არ უნდა მოხვდეს: გვერდიდან
+     აღებულ ტექსტს ის build.py-ს isolate_ranges-იდან შეიძლება ჰქონდეს. */
+  function plain(s) { return String(s).replace(/[\u2066-\u2069\u202a-\u202e\u200e\u200f]/g, ''); }
   function hav(a1, o1, a2, o2) {
     var r = 6371, dl = (a2 - a1) * Math.PI / 180, dn = (o2 - o1) * Math.PI / 180;
     var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a1 * Math.PI / 180) * Math.cos(a2 * Math.PI / 180) * Math.sin(dn / 2) * Math.sin(dn / 2);
@@ -1281,8 +1284,8 @@
     var tName = tSel.options[tSel.selectedIndex] ? tSel.options[tSel.selectedIndex].text : '';
     /* ბმული გაჩერებებამდეა: დიალოგი ტექსტს 1500 სიმბოლოზე ჭრის და ბოლოში
        მდგარი ბმული გრძელ მარშრუტზე გატყდებოდა. */
-    return tripSummary() + ' · ' + tName + ' · ' + shareUrl() + ' · ' +
-      st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ');
+    return plain(tripSummary() + ' · ' + tName + ' · ' + shareUrl() + ' · ' +
+      st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', '));
   }
   function waHref(car) {
     var num = String((window.FH_CFG || {}).whatsapp || '').replace(/\D/g, '');

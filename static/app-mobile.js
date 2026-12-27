@@ -31,6 +31,9 @@
     return document.documentElement.dir !== 'rtl' ? s :
       String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
   }
+  /* ჯავშანში და WhatsApp-ში მიმართულების უხილავი ნიშანი არ უნდა მოხვდეს: გვერდიდან
+     აღებულ ტექსტს ის build.py-ს isolate_ranges-იდან შეიძლება ჰქონდეს. */
+  function plain(s) { return String(s).replace(/[\u2066-\u2069\u202a-\u202e\u200e\u200f]/g, ''); }
   function hav(a1, o1, a2, o2) {
     var r = 6371, dl = (a2 - a1) * Math.PI / 180, dn = (o2 - o1) * Math.PI / 180;
     var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a1 * Math.PI / 180) * Math.cos(a2 * Math.PI / 180) * Math.sin(dn / 2) * Math.sin(dn / 2);
@@ -862,8 +865,8 @@
     if (!num) return '';
     var tSel = $('doatransport');
     var tName = tSel.options[tSel.selectedIndex] ? tSel.options[tSel.selectedIndex].text : '';
-    return 'https://wa.me/' + num + '?text=' + encodeURIComponent('RentUp: ' + bookingSummary() + ' · ' + tName + ' · ' +
-      st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ') + ' · ' + shareUrl());
+    return 'https://wa.me/' + num + '?text=' + encodeURIComponent(plain('RentUp: ' + bookingSummary() + ' · ' + tName + ' · ' +
+      st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ') + ' · ' + shareUrl()));
   }
   $('doabook').onclick = function () {
     show('doabookingwrap', true);

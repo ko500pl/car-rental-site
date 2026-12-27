@@ -5,6 +5,7 @@ import html
 import re
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
@@ -15,7 +16,55 @@ LANGS = build.LANGS
 RTL = [lang for lang in LANGS if build.LANG_DIR[lang] == "rtl"]
 SKIP = re.compile(r"<(script|style)\b.*?</\1>", re.S)
 INVISIBLE = re.compile("[\u200e\u200f\u202c\u202d\u2066-\u2069]")
+#: Every invisible direction character, whoever wrote it.
+DIRECTION = re.compile("[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]")
 RANGE = re.compile(r"\d+(?:[.,:٫٬]\d+)*(?:[-–]\d+(?:[.,:٫٬]\d+)*)+")
+
+
+class Marks(HTMLParser):
+    """Finds direction characters where they must not be: `bad` = [(place, excerpt)]."""
+
+    def __init__(self, page):
+        super().__init__(convert_charrefs=False)
+        self.bad, self.text, self.inside = [], 0, []
+        self.feed(page)
+        self.close()
+
+    def check(self, place, source):
+        m = DIRECTION.search(source)
+        if m:
+            self.bad.append((place, source[max(0, m.start() - 30):m.end() + 30]))
+
+    def handle_starttag(self, tag, attrs):
+        self.check("tag", self.get_starttag_text())
+        if tag in ("head", "script", "style"):
+            self.inside.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.check("tag", self.get_starttag_text())
+
+    def handle_endtag(self, tag):
+        if self.inside and self.inside[-1] == tag:
+            self.inside.pop()
+
+    def handle_comment(self, data):
+        self.check("comment", data)
+
+    def handle_data(self, data):
+        if self.inside:
+            return self.check(self.inside[-1], data)
+        self.text += len(DIRECTION.findall(data))
+        stack = []
+        for c in re.findall("[\u202a-\u202e\u2066-\u2069]", data):
+            if c in "\u202c\u2069":
+                if not stack or (stack.pop() in "\u2066\u2067\u2068") != (c == "\u2069"):
+                    break
+            else:
+                stack.append(c)
+        else:
+            if not stack:
+                return
+        self.bad.append(("unbalanced", data[:80]))
 
 
 def body_of(page):
@@ -180,6 +229,72 @@ class RangeDirectionTests(unittest.TestCase):
     def test_arabic_digits_need_an_override(self):
         self.assertEqual(build.isolate_ranges("<h3>اليوم ١-٢</h3>"),
                          "<h3>اليوم \u2066\u202d١-٢\u202c\u2069</h3>")
+
+    def test_attribute_values_are_left_alone(self):
+        for same in ('<p title="a > 5–7">x</p>', "<p title='a > 5–7' data-x=\"1\">x</p>", "<!-- it's > 5–7 -->",
+                     '<img alt="> 30+" src=x>', '<a onclick="if(a>1)b(\'5-7\')">x</a>'):
+            with self.subTest(text=same):
+                self.assertEqual(build.isolate_ranges(same), same)
+        self.assertEqual(build.isolate_ranges('<p title="a > 5–7">5–7</p>'), '<p title="a > 5–7">\u20665–7\u2069</p>')
+
+    def test_code_is_skipped_in_any_letter_case(self):
+        for same in ("<SCRIPT>a='5–7'</SCRIPT>", "<Style>.a{x:5-7}</sTYLE>", '<script type="a>b">5–7</script >',
+                     "<TEXTAREA>30+</TEXTAREA>"):
+            with self.subTest(text=same):
+                self.assertEqual(build.isolate_ranges(same), same)
+
+    def test_addresses_keep_their_digits_clean_to_copy(self):
+        for same in ("info.24-7@example.com", "24-7@example.com", "https://example.com/a/2026-08-01?x=5-7",
+                     "www.24-7.ge", "rent-24-7.example.com/5-7", "HTTPS://EXAMPLE.COM/5-7"):
+            with self.subTest(text=same):
+                self.assertEqual(build.isolate_ranges(f"<p>{same}</p>"), f"<p>{same}</p>")
+        self.assertEqual(build.isolate_ranges("<p>5–7 · 24-7@example.com · 30+</p>"),
+                         "<p>\u20665–7\u2069 · 24-7@example.com · \u206630+\u2069</p>")
+        # Not addresses: a unit, or a sentence that ends in a range.
+        for before, after in (("3.5-4.5km", "\u20663.5-4.5\u2069km"), ("7–29.", "\u20667–29\u2069.")):
+            self.assertEqual(build.isolate_ranges(before), after)
+
+    def test_a_second_run_changes_nothing(self):
+        slug = next(iter(build.CARS))
+        extra = ("<h3>اليوم ١-٢ · ١٠–٢٠ · سن ٢١+</h3><p>1 200–1 500 · ۷–۲۹ · 1,200+ · 24-7@example.com</p>")
+        for lang in RTL:
+            for page in (build.render_static_page(lang, "fleet"), build.render_static_page(lang, "terms"),
+                         build.render_car(lang, slug, build.CARS[slug]), build.render_guide(lang, "winter-driving-in-georgia",
+                                                                                           build.GUIDES["winter-driving-in-georgia"])):
+                once = build.isolate_ranges(page[page.index("<body"):] + extra)
+                self.assertIn("\u202d", once)
+                self.assertTrue(build.isolate_ranges(once) == once, lang)
+
+    def sample(self, lang):
+        slug = next(iter(build.CARS))
+        names = {k: f"/assets/{k}.js" for k in ("explorer", "workspace") if k not in build.ASSET}
+        with mock.patch.dict(build.ASSET, names), mock.patch.dict(build.TRAVEL_ASSET, {lang: "/assets/travel.js"}):
+            return {"index": build.render_static_page(lang, "index"), "fleet": build.render_static_page(lang, "fleet"),
+                    "car": build.render_car(lang, slug, build.CARS[slug]), "contact": build.render_static_page(lang, "contact"),
+                    "terms": build.render_static_page(lang, "terms"), "map": build.render_map_page(lang)}
+
+    def test_built_pages_have_direction_marks_only_in_visible_text(self):
+        for lang in RTL:
+            for name, page in self.sample(lang).items():
+                with self.subTest(lang=lang, page=name):
+                    marks = Marks(self.written(page))
+                    self.assertEqual(marks.bad, [])
+                    if name in ("index", "fleet", "car", "terms"):
+                        self.assertGreater(marks.text, 0)
+        for lang in ("en", "ka", "ru"):
+            with self.subTest(lang=lang):
+                self.assertIsNone(DIRECTION.search(self.written(build.render_static_page(lang, "index"))))
+
+    def test_the_body_tag_is_a_tag(self):
+        page = '<!DOCTYPE html>\n<html lang="fa" dir="rtl">\n<head></head>\n<body class="page-5-7" data-x="30+">5–7</body></html>'
+        self.assertEqual(self.written(page), page.replace(">5–7<", ">\u20665–7\u2069<"))
+
+    def test_the_scan_itself_sees_a_misplaced_mark(self):
+        for page in ("<head><title>\u2066a\u2069</title></head>", '<p title="\u20665\u2069">x</p>', '<a title="a>\u2066">x</a>',
+                     "<script>'\u200e'</script>", "<style>\u2066</style>", "<p>\u20665–7</p>", "<p>5\u2069</p>",
+                     "<p>\u2066\u202d5\u2069\u202c</p>"):
+            with self.subTest(page=page):
+                self.assertEqual(len(Marks(page).bad), 1)
 
     def test_left_to_right_pages_are_untouched(self):
         for lang in ("en", "ka", "ru"):

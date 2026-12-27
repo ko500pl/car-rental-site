@@ -621,23 +621,36 @@ def inline(s, lang="ka"):
 
 
 _NUM = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+(?:[.,:٫٬]\d+)*)"
-_NUM_RANGE = re.compile(rf"(?<![\d\u200e\u2066])(?<!\d[.,:٫٬]){_NUM}(?:[-–]{_NUM})+[%٪]?"
+# Left as they are: what is already isolated, and addresses — a mark inside a
+# URL, an e-mail or a domain would be copied with it and break it.
+_KEEP = (r"\u2066[^\u2069]*\u2069|(?:https?://|www\.)\S+|[^\s@<>]+@[^\s@<>]+"
+         r"|(?:[a-z0-9-]+\.)+[a-z]{2,}(?![a-z0-9])(?:/\S*)?")
+_NUM_RANGE = re.compile(rf"(?P<keep>{_KEEP})|(?<![\d\u200e\u2066])(?<!\d[.,:٫٬]){_NUM}(?:[-–]{_NUM})+[%٪]?"
                         # "30+", but not a sum ("75+12") or a phone ("+995 …")
-                        rf"|(?<![\dA-Za-z+\u2066])(?<!\d[.,:٫٬]){_NUM}\+(?!\s*[\d+])")
-_TEXT_OR_CODE = re.compile(r"<(script|style|textarea|pre|code)\b.*?</\1>|<[^>]*>|[^<]+", re.S)
+                        rf"|(?<![\dA-Za-z+\u2066])(?<!\d[.,:٫٬]){_NUM}\+(?!\s*[\d+])", re.I)
+_TAG_END = r"""(?:"[^"]*"|'[^']*'|[^"'>])*>"""   # a quoted value may hold ">"
+_TEXT_OR_CODE = re.compile(rf"<(script|style|textarea|pre|code)\b{_TAG_END}.*?</\1\s*>|<!--.*?-->|</?[a-z]{_TAG_END}"
+                           r"|<[^>]*>|[^<]+", re.S | re.I)
+_DIGIT = re.compile(r"\d")
 _RTL_PAGE = re.compile(r'<!doctype html>\s*<html[^>]*\bdir="rtl"', re.I)
 
 
 def isolate_ranges(source):
     """A bare "5–7" is drawn as "7–5" in right-to-left text, and "30+" as "+30".
     Every such range in the visible text gets invisible isolate marks (LRI…PDI), which unlike a tag
-    never split a flex item; tags, attributes and scripts are left alone.
+    never split a flex item; tags, attributes, scripts and addresses are left alone,
+    and a second run changes nothing.
     Arabic-Indic digits swap even inside an isolate, so they need an override."""
     def mark(m):
         x = m.group()
+        if m.group("keep"):
+            return x
         return f"\u2066\u202d{x}\u202c\u2069" if re.search("[٠-٩]", x) else f"\u2066{x}\u2069"
-    return _TEXT_OR_CODE.sub(
-        lambda m: m.group() if m.group().startswith("<") else _NUM_RANGE.sub(mark, m.group()), source)
+
+    def part(m):
+        x = m.group()
+        return x if x[0] == "<" or not _DIGIT.search(x) else _NUM_RANGE.sub(mark, x)
+    return _TEXT_OR_CODE.sub(part, source)
 
 
 _LTRISH = re.compile(r"^[+()\d][\d\s\-()+./]*$|@|^https?://|^www\.")
@@ -3731,10 +3744,10 @@ def travel_workspace_block(lang, depth, height="72vh", hero=False, initial="expl
 <span><i style="background:#0b2f4d"></i>{E(U["legend_ok"])}</span>
 <span><i style="background:#b9c6d1"></i>{E(U["legend_nofit"])}</span>
 <span><i style="background:#7f8c99;opacity:.55"></i>{E(U["legend_vis"])}</span></div>
-<div id="dowcar" class="dow-car float" data-fleet-near hidden><div class="dow-car-h"><span class="dow-car-n"></span>
+<div id="dowcar" class="dow-car float" hidden><div class="dow-car-h"><span class="dow-car-n"></span>
 <span class="dow-car-p"></span></div><span class="dow-car-s"></span><span class="dow-car-r"></span>
 <select class="dow-car-sel" aria-label="{E(U["f_car"])}" hidden></select>
-<a class="dow-btn teal" style="min-height:44px;text-decoration:none" href="{page_url(lang, "contact", False)}" data-dow-book>{E(U["book"])}</a></div>
+<a class="dow-btn teal" style="min-height:44px;text-decoration:none" href="{page_url(lang, "contact", False)}" data-dow-book data-fleet-near>{E(U["book"])}</a></div>
 <div id="dowdetail" class="dow-detail do-scroll" role="dialog" hidden>
 <div class="dow-dhead"><b id="dowdtitle"></b>
 <button type="button" id="dowdclose" aria-label="×">×</button></div>
@@ -6497,7 +6510,7 @@ def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if path.endswith(".html") and _RTL_PAGE.match(data):
         head, body_tag, rest = data.partition("<body")
-        data = head + body_tag + isolate_ranges(rest)
+        data = head + isolate_ranges(body_tag + rest)
     with open(path, "w", encoding="utf-8") as f:
         f.write(data)
 

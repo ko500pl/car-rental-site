@@ -80,8 +80,13 @@ class CatalogueScriptTest(unittest.TestCase):
         for lang in build.LANGS:
             html = build.render_map_page(lang)
             with self.subTest(lang=lang):
-                for block in ("dowcar", "dowcar2", "dowmcta"):
+                for block in ("dowcar2", "dowmcta"):
                     self.assertRegex(html, rf'<div id="{block}"[^>]* data-fleet-near')
+                # „მანქანები … ₾-დან" ადგილის არჩევამდეც ჩანს და მანქანას არ ასახელებს:
+                # ბლოკი კი არა, მისი ღილაკია ნიშანი — ის მანქანასთან ერთად ჩნდება.
+                self.assertRegex(html, r'<div id="dowcar" class="dow-car float" hidden>')
+                block = html.split('<div id="dowcar"')[1].split("</div>\n")[0]
+                self.assertRegex(block, r'<a [^>]*data-dow-book data-fleet-near>')
                 self.with_script(html, lang)
 
     def test_app_marks_its_car_block(self):

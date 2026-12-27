@@ -416,6 +416,28 @@ const D1 = YEAR + '-05-01', D3 = YEAR + '-05-03';
   });
 });
 
+// ── მიმართულების უხილავი ნიშნები ჯავშანში არ მიდის ───────────────────────
+const MARKED = '\u2066\u202d7+\u202c\u2069 \u200eადგილი\u200f';
+const HIDDEN = /[\u2066-\u2069\u202a-\u202e\u200e\u200f]/;
+test('ტრანსპორტის სახელი ნიშნებით: დამგეგმავის შენიშვნა და WhatsApp სუფთაა', () => {
+  const calls = [], page = { dowtransport: { options: [{ text: MARKED }] } };
+  let p = boot('workspace.js', { dir: 'rtl', page: page, booking: { open(o) { calls.push(o.notes); return true; } } });
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 3 });
+  pressBook(p);
+  assert.ok(calls[0].includes(' · 7+ ადგილი · '), JSON.stringify(calls[0]));
+  assert.ok(!HIDDEN.test(calls[0]), JSON.stringify(calls[0]));
+  p = boot('workspace.js', { dir: 'rtl', page: page });
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 3 });
+  const text = decodeURIComponent(pressBook(p).href);
+  assert.ok(text.includes(' · 7+ ადგილი · ') && !HIDDEN.test(text), JSON.stringify(text));
+});
+test('ტრანსპორტის სახელი ნიშნებით: /app/-ის WhatsApp სუფთაა', () => {
+  const p = boot('app-mobile.js', { dir: 'rtl', hash: TRIP, page: { doatransport: { options: [{ text: MARKED }] } } });
+  p.$('doabook').onclick();
+  const text = decodeURIComponent(p.$('doabksend').href);
+  assert.ok(text.includes(' · 7+ ადგილი · ') && !HIDDEN.test(text), JSON.stringify(text));
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log('  ✓ ' + name); } catch (e) { failed += 1; console.log('  ✗ ' + name + '\n      ' + (e.stack || e).split('\n').slice(0, 4).join('\n      ')); }

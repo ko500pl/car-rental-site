@@ -132,9 +132,9 @@ strong{{font-weight:700;color:var(--ink)}}
    აღმოჩნდება.
 
    ცხრილის გადაფურცვლის ნიშანი (ზემოთ, `.tbl-wrap`): ჩრდილი სკროლერის ფონია,
-   ამიტომ `.tbl-wrap table` გამჭვირვალეა. ჩრდილი მხოლოდ სხეულის რიგებზე ჩანს —
-   წარწერას (`caption`) და სათაურის რიგს (`thead th`) საკუთარი მკვრივი ფონი აქვს
-   და ფარავს. */
+   ამიტომ `.tbl-wrap table` გამჭვირვალეა. ჩრდილი სხეულის მხოლოდ კენტ რიგებზე ჩანს —
+   ლუწ რიგებს (`tbody tr:nth-child(even)`), წარწერას (`caption`) და სათაურის რიგს
+   (`thead th`) საკუთარი მკვრივი ფონი აქვს და ფარავს. */
 button,input,select,textarea,.btn,.chip,.tag,label,th,td,
 .head-tabs,.nav-more summary,.breadcrumbs{{font-family:var(--font)}}
 table{{border-collapse:collapse;width:100%;font-size:15.5px;background:var(--surface)}}
