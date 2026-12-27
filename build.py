@@ -1057,7 +1057,9 @@ def analytics_html():
     if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", wid, re.I):
         return ""
     script_url = str(cfg.get("script_url") or "https://cloud.umami.is/script.js").strip()
-    out = (f'<script defer src="{E(script_url)}" data-website-id="{E(wid)}" '
+    # async და არა defer: defer-ის რიგში გაჭედილი cloud.umami.is საიტის ყველა
+    # სკრიპტს აჩერებდა. ადრეულ მოვლენებს analytics.js-ის რიგი ინახავს.
+    out = (f'<script async src="{E(script_url)}" data-website-id="{E(wid)}" '
            f'data-do-not-track="true"></script>')
     src = ASSET.get("analytics")
     if src:
@@ -1123,6 +1125,22 @@ def _add_webpage_node(ld, lang, url, title, desc, image=None):
     return ld
 
 
+def fonts_html(families):
+    """Google Fonts ისე, რომ პირველ დახატვას არ აჩერებდეს.
+
+    ჩვეულებრივი rel="stylesheet" გვერდს თეთრს ტოვებდა მანამ, სანამ Google
+    უპასუხებდა (სადაც ის დაბლოკილია — სამუდამოდ). preload არ ბლოკავს: ტექსტი
+    მაშინვე სისტემური შრიფტით ჩანს, ჩამოტვირთვის შემდეგ კი შრიფტი იცვლება."""
+    if not families:
+        return ""
+    href = f"https://fonts.googleapis.com/css2?family={families}&display=swap"
+    return (f'<link rel="preconnect" href="https://fonts.googleapis.com">\n'
+            f'<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
+            f'<link rel="preload" as="style" href="{href}" '
+            f'onload="this.onload=null;this.rel=\'stylesheet\'">\n'
+            f'<noscript><link rel="stylesheet" href="{href}"></noscript>')
+
+
 def head_html(lang, current, title, desc, keywords, url, alternates, depth, ld,
               og_type="website", image=None, leaflet=False):
     css_href = ASSET["css"]
@@ -1143,10 +1161,7 @@ def head_html(lang, current, title, desc, keywords, url, alternates, depth, ld,
     # გვერდი საერთოდ არ ჩამოტვირთავდა.
     if lang in LANG_DISPLAY_FONT:
         gf = LANG_DISPLAY_FONT[lang] + ("&family=" + gf if gf else "")
-    fonts = (f'<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-             f'<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-             f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={gf}&display=swap">'
-             ) if gf else ""
+    fonts = fonts_html(gf)
     lf = (f'\n<link rel="stylesheet" href="{LEAFLET_CSS}">' if leaflet else "")
     return f"""<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1572,12 +1587,8 @@ def render_static_page(lang, page):
         tcards = []
         for slug, route in list(ROUTES.items())[:4]:
             R = route[lang]
-            rimg = route.get("image")
-            if not rimg:
-                for w in route.get("waypoints", []):
-                    if w in ATTRACTIONS and ATTRACTIONS[w].get("image"):
-                        rimg = ATTRACTIONS[w]["image"]
-                        break
+            rimg = _home_route_photo(route)
+            rimg = home_route_photos().get(rimg, rimg)
             rph = (f'<div class="ph"><img src="{E(rimg)}" alt="{E(R["name"])}" loading="lazy" '
                    f'width="640" height="360"></div>' if rimg
                    else f'<div class="ph">{E(R["name"])}{" — ფოტო" if lang == "ka" else ""}</div>')
@@ -2206,6 +2217,50 @@ def photo_dims(path):
             return im.size
     except Exception:
         return None
+
+
+def dims_attrs(path):
+    """photo_dims() როგორც HTML ატრიბუტები (წინ სფეისით), ან ცარიელი სტრიქონი."""
+    dims = photo_dims(path)
+    return f' width="{dims[0]}" height="{dims[1]}"' if dims else ""
+
+
+def _home_route_photo(route):
+    """მარშრუტის ბარათის ფოტო მთავარზე: საკუთარი, ან პირველი გაჩერების."""
+    if route.get("image"):
+        return route["image"]
+    return next((ATTRACTIONS[w]["image"] for w in route.get("waypoints", [])
+                 if w in ATTRACTIONS and ATTRACTIONS[w].get("image")), None)
+
+
+HOME_ROUTE_W = 1044          # 348px ბარათი × 3 (ტელეფონის ეკრანის სიმკვრივე)
+
+
+@functools.lru_cache(maxsize=1)
+def home_route_photos():
+    """მთავარი გვერდის ოთხი მარშრუტის ფოტო → მისი შემცირებული ასლის მისამართი.
+
+    ორიგინალები 1672px და 314–378 KB-ია, ბარათი კი 348×170."""
+    out = {}
+    for route in list(ROUTES.values())[:4]:
+        rel = _home_route_photo(route)
+        width = (photo_dims(rel) or (0, 0))[0]      # Pillow-ს გარეშე 0 → რჩება ორიგინალი
+        if width > HOME_ROUTE_W:
+            out[rel] = f"{os.path.splitext(rel)[0]}-{HOME_ROUTE_W}.webp"
+    return out
+
+
+def make_home_route_photos(out_photo_dir):
+    """წერს home_route_photos()-ის ასლებს მხოლოდ dist/-ში."""
+    if not home_route_photos():
+        return
+    from PIL import Image
+    root = "/assets/photos/"
+    for rel, small in home_route_photos().items():
+        with Image.open(os.path.join(out_photo_dir, rel[len(root):])) as im:
+            im = im.convert("RGB")
+            im.thumbnail((HOME_ROUTE_W, HOME_ROUTE_W), Image.LANCZOS)
+            im.save(os.path.join(out_photo_dir, small[len(root):]), "WEBP", quality=78, method=4)
 
 
 def attr_facts(a, lang):
@@ -3150,7 +3205,8 @@ def planner_data(lang):
         "fleet": fleet_for_planner(lang),
         "maps": {
             "provider": MAPS.get("provider", "osrm"),
-            "tomtomKey": MAPS.get("tomtom_api_key", ""),
+            # tomtom_api_key აქ აღარ იწერება: მას მხოლოდ planner.js კითხულობს,
+            # რომელსაც არცერთი გვერდი ტვირთავს, გასაღები კი საჯარო ფაილში ჩანდა.
             "traffic": bool(MAPS.get("traffic_enabled", False)),
             "routing": bool(MAPS.get("routing_enabled", True)),
             "trafficOpacity": float(MAPS.get("traffic_opacity", 0.82)),
@@ -4030,8 +4086,8 @@ def home_places_strip(lang):
     cards = ""
     for sl, a in top:
         img = a.get("image")
-        pic = (f'<img src="{E(card_img(img))}" {img_srcset(img)} alt="" loading="lazy" '
-               f'decoding="async" {photo_dims(img)}>') if img else ""
+        pic = (f'<img src="{E(card_img(img))}" alt="" loading="lazy" '
+               f'decoding="async"{dims_attrs(img)}>') if img else ""
         cards += (f'<a class="pstrip-c" href="{attr_url(lang, sl, False)}">{pic}'
                   f'<span class="pstrip-t"><b>{E(a[lang]["name"])}</b>'
                   # .lower() turned "From Tbilisi" into "from tbilisi" — Tbilisi is a
@@ -4078,7 +4134,7 @@ def landing_block(lang):
         for v, lbl, ico, bg in stats)
     return (f'<section class="land"><div class="land-shell">'
             f'<div class="land-hero"><div class="land-hero-photo">'
-            f'<img class="land-hero-img" src="/assets/rentup-hero2.jpg" alt="" loading="eager" decoding="async">'
+            f'<img class="land-hero-img" src="/assets/rentup-hero2.jpg" alt="" loading="eager" fetchpriority="high" decoding="async">'
             f'<div class="land-hero-fade"></div>'
             f'<div class="land-hero-copy"><h1>{E(t["h1"])}</h1><p>{E(t["lead"])}</p>'
             f'<div class="land-hero-cta">'
@@ -5215,8 +5271,8 @@ def render_attractions_hub(lang):
         rating = a.get("rating") or 0
         hrs = a.get("visit_hours", "")
         img = a.get("image")
-        pic = (f'<img src="{E(card_img(img))}" {img_srcset(img)} alt="" loading="lazy" '
-               f'decoding="async" {photo_dims(img)}>') if img else ""
+        pic = (f'<img src="{E(card_img(img))}" alt="" loading="lazy" '
+               f'decoding="async"{dims_attrs(img)}>') if img else ""
         region_name = REGIONS.get(a["region"], {}).get(lang, {}).get("name", a["region"])
         cards += (
             f'<article class="gcard" data-g="{E(g)}" data-r="{E(a["region"])}" '
@@ -5864,9 +5920,7 @@ def render_app_page(lang):
     t = DOA_UI[lang]
     dr = "rtl" if lang in ("fa", "he", "ar") else "ltr"
     gf = DESIGN.get("google_fonts", "")
-    fonts = (f'<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-             f'<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-             f'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={gf}&display=swap">') if gf else ""
+    fonts = fonts_html(gf)
     lang_urls = {l: lang_root(l) + "app/" for l in LANGS}
     u = UI[lang]
     fh_cfg = {k: AUTH.get(k, "") for k in ("apiKey", "authDomain", "projectId",
@@ -6403,6 +6457,34 @@ button.expand{{background:none;border:0;color:#9db0c2;cursor:pointer;font-size:1
 <main id="fleet-admin"></main><script>window.FH_FLEET_ADMIN={J(cfg)};</script><script type="module" src="{ASSET.get("admin_fleet", "/assets/admin-fleet.js")}"></script></body></html>'''
 
 
+def write_service_worker(out):
+    """sw.js ბილდის ნომრით ქეშის სახელში — ყოველი დეპლოი ძველ ქეშს ცვლის.
+
+    ნომერი შიგთავსიდან ითვლება და არა საათიდან, რომ ორი ერთნაირი ბილდი
+    ბაიტ-ბაიტ ემთხვეოდეს (verify_repeatable_build.py). ფოტოებიდან მხოლოდ სახელი
+    და ზომა შედის: 800 MB-ის წაკითხვა ბილდს გააჭიანურებდა. ბოლოს უნდა გაეშვას."""
+    import hashlib
+    with open(os.path.join("static", "sw.js"), encoding="utf-8") as f:
+        source = f.read()
+    digest = hashlib.md5(source.encode("utf-8"))
+    for dirpath, dirnames, filenames in os.walk(out):
+        dirnames.sort()
+        for name in sorted(filenames):
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, out).replace(os.sep, "/")
+            if rel == "sw.js":
+                continue
+            digest.update(f"{rel}\0{os.path.getsize(path)}\0".encode("utf-8"))
+            if name.endswith((".html", ".js", ".css", ".json", ".webmanifest")):
+                with open(path, "rb") as f:
+                    digest.update(f.read())
+    build_id = digest.hexdigest()[:10]
+    if "__BUILD_ID__" not in source:
+        raise SystemExit("ERROR: static/sw.js has no __BUILD_ID__ in its cache name")
+    write(os.path.join(out, "sw.js"), source.replace("__BUILD_ID__", build_id))
+    return build_id
+
+
 def _legacy_en_redirects(out):
     """The previous site served English under /en/. Bing still lists
     /en/about, /en/fleet and friends, and every one of them now 404s — so
@@ -6427,8 +6509,9 @@ def _legacy_en_redirects(out):
         stub = (f'<!doctype html><html lang="{ROOT_LANG}" dir="{LANG_DIR[ROOT_LANG]}">'
                 f'<meta charset="utf-8"><meta name="robots" content="noindex">'
                 f'<link rel="canonical" href="{target}">'
-                f'<meta http-equiv="refresh" content="0;url={path}">'
-                f'<script>location.replace({J(path)})</script></html>')
+                # refresh პარამეტრებს ვერ ატარებს, ამიტომ მხოლოდ JS-ის გარეშე მუშაობს
+                f'<noscript><meta http-equiv="refresh" content="0;url={path}"></noscript>'
+                f'<script>location.replace({J(path)}+location.search+location.hash)</script></html>')
         dest = os.path.join(out, "en", "" if rel == "." else rel, "index.html")
         write(dest, stub)
         made += 1
@@ -6473,10 +6556,12 @@ def main():
     for sdir, dst in (("static", os.path.join(out, "assets")),
                       ("admin", os.path.join(out, "admin"))):
         if os.path.isdir(sdir):
-            skip = (lambda d, names: [n for n in names if n in hashed_sources]) \
+            # sw.js ძირში იწერება ბილდის ნომრით (write_service_worker); აქ ნედლი ასლი იქნებოდა
+            skip = (lambda d, names: [n for n in names if n in hashed_sources or n == "sw.js"]) \
                 if sdir == "static" else None
             shutil.copytree(sdir, dst, dirs_exist_ok=True, ignore=skip)
     make_photo_thumbnails(os.path.join(out, "assets", "photos"))
+    make_home_route_photos(os.path.join(out, "assets", "photos"))
 
     # Internal team documentation, only with --with-docs. The markdown sources
     # never ship. Even when included it stays out of robots.txt and the
@@ -6520,9 +6605,6 @@ def main():
     fav = os.path.join(out, "assets", "favicon.svg")
     if os.path.exists(fav):
         shutil.copy2(fav, os.path.join(out, "favicon.svg"))
-    sw = os.path.join("static", "sw.js")
-    if os.path.exists(sw):
-        shutil.copy2(sw, os.path.join(out, "sw.js"))
 
     n = 0
     for lang in LANGS:
@@ -6674,6 +6756,7 @@ def main():
     if _inkey:
         write(os.path.join(out, f"{_inkey}.txt"), _inkey)
     _legacy_en_redirects(out)
+    write_service_worker(out)
 
     print(f"✔ {n} HTML გვერდი ({len(CARS)} ავტომობილი, {len(POSTS)} სტატია, {len(LANGS)} ენა) → ./{out}")
 

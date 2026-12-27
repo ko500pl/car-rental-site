@@ -183,7 +183,7 @@
     d.querySelector('.authx').onclick=close; d.onclick=function(e){if(e.target===d)close();};
     d.querySelector('form').onsubmit=function(e){e.preventDefault();var form=e.currentTarget,btn=form.querySelector('[type=submit]'),err=form.querySelector('.autherr');btn.disabled=true;
       window.FH.firebase().then(function(a){var u=window.FH.user();return a.M.db.addDoc(a.M.db.collection(a.db,'reviews'),{
-        uid:u.uid,authorName:u.displayName||u.email,subject:p.n,placeSlug:p.s,rating:parseInt(form.rating.value,10),text:form.text.value.trim(),created:a.M.db.serverTimestamp()
+        uid:u.uid,authorName:/@/.test(u.displayName||'')?'':u.displayName||'',subject:p.n,placeSlug:p.s,rating:parseInt(form.rating.value,10),text:form.text.value.trim(),created:a.M.db.serverTimestamp()
       });}).then(function(){close();}).catch(function(x){err.textContent=String(x&&x.message||x);err.classList.add('show');btn.disabled=false;});};
     setTimeout(function(){d.querySelector('textarea').focus();},80);
   }

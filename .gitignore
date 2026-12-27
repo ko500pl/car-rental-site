@@ -24,6 +24,9 @@ venv/
 .env.*
 !.env.example
 *service-account*.json
+# rentup-setup.ps1 — მომხმარებლების ელფოსტების სია (firebase auth:export)
+auth-users.txt
+auth_raw.json
 *.pem
 *.key
 

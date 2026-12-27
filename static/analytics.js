@@ -2,10 +2,12 @@
    The Umami tag (emitted by build.py only when site.yml → analytics.website_id
    is set) records page views. This file adds the events the business cares
    about: call_click, whatsapp_click and booking_request, each tagged with the
-   page language and page type. Every call is a safe no-op when Umami is
-   absent, blocked or still loading, and never blocks a link's navigation. */
+   page language and page type. The Umami tag is async, so an event that comes
+   before it has loaded waits in a short queue; if Umami is blocked the queue
+   is dropped silently. Nothing here ever blocks a link's navigation. */
 (function () {
   if (window.RentUpAnalytics) return;
+  var QUEUE_MAX = 20, QUEUE_MS = 10000, POLL_MS = 250, queue = [], poll = null;
   var onceKeys = Object.create(null), searchTimers = new WeakMap(), lastSearches = new WeakMap();
 
   function clean(params) {
@@ -37,13 +39,30 @@
     if (parts[0] === "fleet") return parts.length > 1 ? "car" : "fleet";
     return SECTIONS[parts[0]] || "other";
   }
+  function send(name, data) {
+    try { window.umami.track(name, data); return true; } catch (e) { return false; }
+  }
+  /* Sends what waited, in order; otherwise looks again until every event expires. */
+  function flush() {
+    clearTimeout(poll); poll = null;
+    if (ready()) {
+      queue.splice(0).forEach(function (item) { send(item.name, item.data); });
+      return;
+    }
+    var oldest = Date.now() - QUEUE_MS;
+    queue = queue.filter(function (item) { return item.at > oldest; });
+    if (queue.length) poll = setTimeout(flush, POLL_MS);
+  }
+  /* true — sent, or waiting for the Umami tag to load. */
   function track(name, params) {
-    if (!ready()) return false;
     try {
       var data = clean(params);
       data.lang = (document.documentElement && document.documentElement.lang) || "";
       data.page_type = pageType();
-      window.umami.track(name, data);
+      if (ready()) { flush(); return send(name, data); }
+      if (queue.length >= QUEUE_MAX) return false;
+      queue.push({ name: name, data: data, at: Date.now() });
+      if (!poll) poll = setTimeout(flush, POLL_MS);
       return true;
     } catch (e) { return false; }
   }
@@ -99,13 +118,6 @@
   function onReady() {
     var viewedCar = document.querySelector("[data-analytics-car-view]");
     if (viewedCar) once("car_view:" + location.pathname, "car_view", carParams(viewedCar));
-    if (new URLSearchParams(location.search).get("booking_sent") === "1") {
-      try {
-        var submitted = JSON.parse(sessionStorage.getItem("rentup_pending_booking") || "{}");
-        sessionStorage.removeItem("rentup_pending_booking");
-        once("booking_request:native:" + location.href, "booking_request", submitted);
-      } catch (e) {}
-    }
     (document.querySelectorAll ? document.querySelectorAll("[data-car-search-input]") : []).forEach(function (input) {
       input.addEventListener("input", function () {
         clearTimeout(searchTimers.get(input));
