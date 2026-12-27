@@ -1436,6 +1436,18 @@ def shell(lang, current, head, body, depth, tail="", bar=True, car=None):
             f'{header_html(lang, current, language_targets(head, current))}\n{body}\n{inquiry}{footer_html(lang)}\n{tail}{fb}\n{act_bar}</body>\n</html>\n')
 
 
+# WhatsApp-ის პირველი წინადადება დიალოგის ბმულში, სანამ booking.js მანქანასა და
+# თარიღებს დაამატებს. იგივე ტექსტია static/booking.js → WA_TEXT.hello.
+BOOKING_WA_HELLO = {
+    "ka": "გამარჯობა! მინდა მანქანის დაქირავება rentup.ge-დან.",
+    "en": "Hello! I'd like to rent a car from rentup.ge.",
+    "ru": "Здравствуйте! Хочу арендовать автомобиль на rentup.ge.",
+    "fa": "سلام! می‌خواهم از rentup.ge خودرو اجاره کنم.",
+    "he": "שלום! אני רוצה לשכור רכב דרך rentup.ge.",
+    "ar": "مرحبًا! أود استئجار سيارة من rentup.ge.",
+}
+
+
 def inquiry_widget(lang, context=""):
     tx = {
         "ka": ("დაჯავშნეთ ავტომობილი", "არჩეული ავტომობილი", "დაწყება", "დაბრუნება", "სახელი", "ტელეფონი / WhatsApp", "შენიშვნა (არასავალდებულო)", "WhatsApp", "მოთხოვნის გაგზავნა", "ხელმისაწვდომობას სწრაფად გადავამოწმებთ და დაგიკავშირდებით.", "დახურვა", "ელფოსტა (არასავალდებულო)", "აღების ადგილი (არასავალდებულო)", "დაბრუნების ადგილი (არასავალდებულო)", "მძღოლით მჭირდება"),
@@ -1445,14 +1457,31 @@ def inquiry_widget(lang, context=""):
         "he": ("הזמנת רכב", "הרכב שנבחר", "תאריך התחלה", "תאריך החזרה", "שם", "טלפון / WhatsApp", "הערות (לא חובה)", "WhatsApp", "שליחת בקשה", "נבדוק זמינות במהירות וניצור קשר.", "סגירה", "אימייל (לא חובה)", "מקום איסוף (לא חובה)", "מקום החזרה (לא חובה)", "אני צריך נהג"),
         "ar": ("حجز سيارة", "السيارة المختارة", "تاريخ البدء", "تاريخ الإرجاع", "الاسم", "الهاتف / واتساب", "ملاحظات (اختياري)", "واتساب", "إرسال الطلب", "سنتحقق من التوفر سريعًا ونتواصل معك.", "إغلاق", "البريد الإلكتروني (اختياري)", "مكان الاستلام (اختياري)", "مكان الإرجاع (اختياري)", "أحتاج سائقًا")
     }[lang]
+    # ლოგო ისე იწყობა, როგორც ჰედერში (header_html): სურათი ან სარეზერვო ნიშანი.
+    logo_img = DESIGN.get("logo_image")
+    brand = (f'<img class="logo-word" src="{E(logo_img)}" alt="{E(BRAND)}" width="115" height="30">' if logo_img
+             else f'<span class="logo-name">{E(BRAND)}</span>')
+    wa_url = wa_link(lang, BOOKING_WA_HELLO[lang])
+
+    def field(name, label, attrs):
+        """ველი და მისი შეცდომის სტრიქონი (static/booking.js → showErrors)."""
+        return (f'<div class="inquiry-field"><label>{E(label)}'
+                f'<input name="{name}" {attrs} aria-describedby="bk-err-{name}"></label>'
+                f'<span class="inquiry-err" id="bk-err-{name}" data-err="{name}"></span></div>')
+    # maxlength-ები firestore.rules-ის create წესის ზღვრებია.
+    # `rq_ref7` სპამის ხაფანგია: სახელი ისეთია, რომელსაც ბრაუზერის ავტოშევსება არ ცნობს.
     return f'''<div class="booking-dialog" data-booking-dialog hidden role="dialog" aria-modal="true" aria-labelledby="booking-title-{lang}"><div class="booking-modal-card">
-<button class="booking-close" type="button" data-booking-close aria-label="{E(tx[10])}">×</button><div class="booking-brand" aria-hidden="true">DO</div>
-<form class="inquiry-mini" data-inquiry name="rental-inquiry" method="POST" action="?booking_sent=1" data-netlify="true" netlify-honeypot="company" data-lang="{lang}">
-<input type="hidden" name="form-name" value="rental-inquiry"><input type="hidden" name="context" value="{E(context)}"><input type="hidden" name="requested_car" value=""><input type="hidden" name="car_slug" value=""><input type="hidden" name="page_url" value=""><p class="hp" hidden><label>Company<input name="company" tabindex="-1" autocomplete="off"></label></p>
-<h2 id="booking-title-{lang}">{E(tx[0])}</h2><p class="booking-lead">{E(tx[9])}</p><div class="booking-choice" data-booking-choice hidden><small>{E(tx[1])}</small><strong></strong></div>
-<div class="inquiry-grid"><label>{E(tx[2])}<input name="start" type="date" required></label><label>{E(tx[3])}<input name="end" type="date" required></label><label>{E(tx[4])}<input name="name" required autocomplete="name"></label><label>{E(tx[5])}<input name="phone" required autocomplete="tel"></label><label>{E(tx[11])}<input name="email" type="email" autocomplete="email"></label><label>{E(tx[12])}<input name="pickup" autocomplete="off"></label><label>{E(tx[13])}<input name="dropoff" autocomplete="off"></label><label class="inquiry-notes inquiry-driver"><input type="checkbox" name="with_driver" value="1"> {E(tx[14])}</label><label class="inquiry-notes">{E(tx[6])}<textarea name="notes" rows="2"></textarea></label></div>
+<button class="booking-close" type="button" data-booking-close aria-label="{E(tx[10])}">×</button><div class="booking-brand">{brand}</div>
+<form class="inquiry-mini" data-inquiry name="rental-inquiry" novalidate data-lang="{lang}">
+<input type="hidden" name="context" value="{E(context)}"><input type="hidden" name="requested_car" value=""><input type="hidden" name="car_slug" value=""><input type="hidden" name="page_url" value=""><p class="hp" hidden aria-hidden="true"><input type="text" name="rq_ref7" value="" tabindex="-1" autocomplete="off" aria-hidden="true"></p>
+<h2 id="booking-title-{lang}">{E(tx[0])}</h2><p class="booking-lead">{E(tx[9])}</p><div class="booking-choice" data-booking-choice hidden><small>{E(tx[1])}</small><strong></strong></div><p class="booking-off" data-car-off role="status" hidden></p>
+<div class="inquiry-grid">{field("start", tx[2], 'type="date" required')}{field("end", tx[3], 'type="date" required')}
 <p class="inquiry-quote" data-quote aria-live="polite"></p>
-<div class="inquiry-actions"><button class="btn" type="submit">{E(tx[8])}</button><button class="btn ghost wa" type="button" data-inquiry-wa>{E(tx[7])}</button></div><p class="inquiry-status" role="status" aria-live="polite"></p></form></div></div>'''
+{field("name", tx[4], 'required autocomplete="name" maxlength="120"')}{field("phone", tx[5], 'type="tel" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32"')}{field("email", tx[11], 'type="email" inputmode="email" autocomplete="email" dir="ltr" maxlength="160"')}{field("pickup", tx[12], 'autocomplete="off" maxlength="160"')}{field("dropoff", tx[13], 'autocomplete="off" maxlength="160"')}<label class="inquiry-notes inquiry-driver"><input type="checkbox" name="with_driver" value="1"> {E(tx[14])}</label><div class="inquiry-field inquiry-notes"><label>{E(tx[6])}<textarea name="notes" rows="2" maxlength="2000" aria-describedby="bk-err-notes"></textarea></label><span class="inquiry-err" id="bk-err-notes" data-err="notes"></span></div></div>
+<div class="inquiry-foot"><p class="inquiry-status" role="status" aria-live="polite"></p>
+<div class="inquiry-fail" data-inquiry-fail hidden><a class="btn wa" data-fail-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a><a class="btn ghost" href="tel:{E(SITE["phone_e164"])}"><bdi dir="ltr">{E(SITE["phone"])}</bdi></a></div>
+<div class="inquiry-actions"><button class="btn" type="submit">{E(tx[8])}</button><a class="btn ghost" data-inquiry-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a></div></div></form>
+<div class="booking-done" data-booking-done hidden tabindex="-1"><span class="booking-done-mark" aria-hidden="true">✓</span><p class="booking-done-text" data-done-text></p><p class="booking-done-info"><strong data-done-car></strong><bdi dir="ltr" data-done-dates></bdi></p><a class="btn wa" data-done-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a><button class="btn ghost" type="button" data-booking-close>{E(tx[10])}</button></div></div></div>'''
 
 
 # ══════════════════════════════════════════════════════════════ page renders

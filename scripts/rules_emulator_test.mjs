@@ -96,6 +96,15 @@ async function check(label, expectAllow, p) {
   await check("ცოცხალი ფასი (priceSource 'live', ათწილადი 99.5)", true, create(tA, 'bookings/b4', booking(A, { priceSource: 'live', dailyRateGel: 99.5, rentalGel: 298.5, paymentDueGel: 598.5 }), ['created']));
   await check('არალათინური სახელი, გრძელი შენიშვნა, მძღოლით', true, create(tA, 'bookings/b5', booking(A, { name: 'محمد العلي', notes: 'შ'.repeat(1900), withDriver: true, pickup: 'נמל התעופה', dropoff: 'ქუთაისი' }), ['created']));
 
+  /* მინიმალური ჩანაწერი: booking.js მას ერთხელ, იმავე id-ით გზავნის, თუ წესებმა სრული უარყო. */
+  const least = (uid) => ({ uid, carSlug: 'toyota-prius', start: '2027-01-25', end: '2027-01-28', days: 3, name: 'Test Customer', phone: '+995500000000', status: 'pending', paymentStatus: 'required' });
+  await check('მინიმალური ჩანაწერი (მხოლოდ სავალდებულო ველები + created)', true, create(tA, 'bookings/m1', least(A), ['created']));
+  await check('მინიმალური, ერთი და იგივე დღე (days 1)', true, create(tA, 'bookings/m2', Object.assign(least(A), { end: '2027-01-25', days: 1 }), ['created']));
+  await check('მინიმალური, სხვისი uid', false, create(tA, 'bookings/m3', least(O), ['created']));
+  await check('მინიმალური, შესვლის გარეშე', false, create(null, 'bookings/m4', least(A), ['created']));
+  await check('მინიმალური, არსებულ id-ზე ხელახლა (მეორე ჯავშანი არ ჩნდება)', false, commit(tA, [{ update: { name: `${DB}/documents/bookings/m1`, fields: fields(least(A)) }, updateTransforms: [{ fieldPath: 'created', setToServerValue: 'REQUEST_TIME' }] }]));
+  await check('იგივე ჩაწერა ახალ id-ზე გადის (ანუ ზემოთ მხოლოდ განახლების წესი კრძალავს)', true, commit(tA, [{ update: { name: `${DB}/documents/bookings/m5`, fields: fields(least(A)) }, updateTransforms: [{ fieldPath: 'created', setToServerValue: 'REQUEST_TIME' }] }]));
+
   console.log('— ჯავშანი: რაც არ უნდა გავიდეს');
   await check('შესვლის გარეშე', false, create(null, 'bookings/x1', booking(A), ['created']));
   await check('სხვისი uid', false, create(tA, 'bookings/x2', booking(O), ['created']));

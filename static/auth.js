@@ -355,6 +355,13 @@
       };
     });
   }
+  /* სახელი საჯარო ჩანაწერისთვის (მარშრუტი, შეფასება): მხოლოდ ის, რაც
+     მომხმარებელმა თავად დაარქვა. ელფოსტა — არც ნაწილობრივ: ამ დოკუმენტებს
+     ნებისმიერი კითხულობს. სახელი არ არის — ველი ცარიელია. */
+  function publicName() {
+    var name = String((user && user.displayName) || "").trim();
+    return name.indexOf("@") >= 0 ? "" : name;
+  }
   function val(id) { var e = document.getElementById(id); return e ? e.value.trim() : ""; }
 
   /* ── მარშრუტების შენახვა ──────────────────────────────────────────── */
@@ -362,7 +369,7 @@
     return boot.then(function () {
       if (!user) { openDialog(); return Promise.reject("no-user"); }
       return M.db.addDoc(M.db.collection(db, "trips"), Object.assign({
-        uid: user.uid, ownerName: user.displayName || user.email || "Traveller",
+        uid: user.uid, ownerName: publicName(),
         status: "planned", visibility: "private", purpose: "general",
         created: M.db.serverTimestamp()
       }, trip));
@@ -533,16 +540,19 @@
       data[0].forEach(function(d){rows.push(Object.assign({id:d.id},d.data()));});
       data[1].forEach(function(d){var r=Object.assign({id:d.id},d.data());if(r.kind==="car"&&r.bookingId)reviewByBooking[r.bookingId]=r;});
       rows.sort(function(a,b){return String(b.start||"").localeCompare(String(a.start||""));});
+      /* `required` ტექნიკური მნიშვნელობაა (წესები მოითხოვს): საიტზე გადახდის
+         ნაბიჯი არ არსებობს, ამიტომ კლიენტს „გადასახდელია" არ უნდა ეწეროს. */
+      function paymentLabel(value){return !value||value==="required"?"":'<span>'+esc(copy[value]||value)+'</span>';}
       function statusLabel(value){return esc(copy[value]||value||copy.pending);}
       box.innerHTML='<h2>'+esc(copy.title)+' · '+rows.length+'</h2>'+(rows.length?'<div class="booking-list">'+rows.map(function(x){
         var cfg=C.booking||{},rules=cfg.extension_rules||[],review=reviewByBooking[x.id];
         var finished=x.status==="completed"||(!["pending","cancelled"].includes(x.status)&&x.end&&x.end<new Date().toISOString().slice(0,10));
         var ext=x.status==="confirmed"&&cfg.extension_enabled?'<div class="booking-ext">'+rules.filter(function(r){return r.extra_days>=cfg.extension_min_days&&r.extra_days<=cfg.extension_max_days;}).map(function(r){return '<button class="btn sm ghost" data-extend="'+esc(x.id)+'" data-days="'+r.extra_days+'" data-discount="'+r.discount_percent+'">+'+r.extra_days+' '+esc(copy.days)+' · -'+r.discount_percent+'%</button>';}).join('')+'</div>':'';
         var rating=review?'<div class="car-review-saved"><span class="stars">'+"★".repeat(review.rating||0)+"☆".repeat(5-(review.rating||0))+'</span>'+(review.text?'<p>'+esc(review.text)+'</p>':'')+'</div>':finished?'<form class="car-review" data-review-booking="'+esc(x.id)+'"><b>'+esc(copy.rate)+'</b><div class="rating-pick" role="radiogroup">'+[1,2,3,4,5].map(function(n){return '<label><input type="radio" name="rating-'+esc(x.id)+'" value="'+n+'" required><span>★</span></label>';}).join('')+'</div><textarea maxlength="800" placeholder="'+esc(copy.review)+'"></textarea><button class="btn sm" type="submit">'+esc(copy.send)+'</button><span role="status"></span></form>':'';
-        return '<article class="booking-card"><div class="booking-card-head"><div><b>'+esc(x.carName||x.carSlug)+'</b><span>'+esc(x.start)+' → '+esc(x.end)+' · '+(x.days||1)+' '+esc(copy.days)+'</span></div><span class="booking-status '+esc(x.status||"pending")+'">'+statusLabel(x.status)+'</span></div><div class="booking-facts"><span>'+Math.round(x.paymentDueGel||0)+' GEL</span><span>'+esc(x.paymentStatus==="paid"?copy.paid:copy.required)+'</span></div>'+ext+rating+'</article>';
+        return '<article class="booking-card"><div class="booking-card-head"><div><b>'+esc(x.carName||x.carSlug)+'</b><span>'+esc(x.start)+' → '+esc(x.end)+' · '+(x.days||1)+' '+esc(copy.days)+'</span></div><span class="booking-status '+esc(x.status||"pending")+'">'+statusLabel(x.status)+'</span></div><div class="booking-facts">'+(x.paymentDueGel>0?'<span>'+Math.round(x.paymentDueGel)+' GEL</span>':'')+paymentLabel(x.paymentStatus)+'</div>'+ext+rating+'</article>';
       }).join('')+'</div>':'<p class="note">'+esc(copy.empty)+'</p>');
       box.querySelectorAll('[data-extend]').forEach(function(b){b.onclick=function(){var x=rows.find(function(r){return r.id===b.dataset.extend;});if(!x)return;b.disabled=true;boot.then(function(){return M.db.addDoc(M.db.collection(db,'extensionRequests'),{uid:user.uid,bookingId:x.id,carSlug:x.carSlug,extraDays:parseInt(b.dataset.days,10),discountPercent:parseInt(b.dataset.discount,10),status:'pending',paymentStatus:'required',created:M.db.serverTimestamp()});}).then(function(){b.textContent='✓';}).catch(function(){b.disabled=false;});};});
-      box.querySelectorAll('.car-review').forEach(function(form){form.onsubmit=function(e){e.preventDefault();var booking=rows.find(function(r){return r.id===form.dataset.reviewBooking;});var checked=form.querySelector('input:checked'),status=form.querySelector('[role="status"]');if(!booking||!checked)return;var button=form.querySelector('button');button.disabled=true;status.textContent='…';M.db.addDoc(M.db.collection(db,'reviews'),{uid:user.uid,bookingId:booking.id,carSlug:booking.carSlug||'',subject:booking.carName||booking.carSlug||'',kind:'car',rating:parseInt(checked.value,10),text:form.querySelector('textarea').value.trim(),authorName:user.displayName||user.email||'Traveller',created:M.db.serverTimestamp()}).then(function(){status.textContent=copy.saved;setTimeout(function(){box.remove();renderBookings();},500);}).catch(function(){button.disabled=false;status.textContent='!';});};});
+      box.querySelectorAll('.car-review').forEach(function(form){form.onsubmit=function(e){e.preventDefault();var booking=rows.find(function(r){return r.id===form.dataset.reviewBooking;});var checked=form.querySelector('input:checked'),status=form.querySelector('[role="status"]');if(!booking||!checked)return;var button=form.querySelector('button');button.disabled=true;status.textContent='…';M.db.addDoc(M.db.collection(db,'reviews'),{uid:user.uid,bookingId:booking.id,carSlug:booking.carSlug||'',subject:booking.carName||booking.carSlug||'',kind:'car',rating:parseInt(checked.value,10),text:form.querySelector('textarea').value.trim(),authorName:publicName(),created:M.db.serverTimestamp()}).then(function(){status.textContent=copy.saved;setTimeout(function(){box.remove();renderBookings();},500);}).catch(function(){button.disabled=false;status.textContent='!';});};});
     }).catch(function(err){console.warn('[bookings]',err);box.innerHTML='<h2>'+esc(copy.title)+'</h2><p class="note error">'+esc(copy.loadError)+'</p>';});
   }
   function renderMessages() {

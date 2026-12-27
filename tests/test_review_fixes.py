@@ -28,7 +28,9 @@ class WhatsAppOpensAreCountedTests(unittest.TestCase):
                 before = src[max(0, m.start() - 400):m.start()]
                 self.assertRegex(before, r"track\(\s*['\"]whatsapp_click['\"]",
                                  f"{js.name}:{src.count(chr(10), 0, m.start()) + 1} opens WhatsApp untracked")
-        self.assertGreaterEqual(found, 4)
+        # Only proves the pattern still matches something: the dialog's WhatsApp
+        # button is a real link now (analytics.js counts wa.me links itself).
+        self.assertGreaterEqual(found, 1)
 
 
 class BranchValidationTests(unittest.TestCase):

@@ -1210,31 +1210,51 @@ body.auth-open{{overflow:hidden}}
 .home-more>.sec>.wrap{{padding-inline:18px}}
 .hp{{display:none!important}}
 .booking-dialog{{position:fixed;inset:0;z-index:9998;display:grid;place-items:center;padding:18px;background:rgba(2,8,16,.8);backdrop-filter:blur(10px)}}
-.booking-dialog[hidden]{{display:none}}
-body.booking-open{{overflow:hidden}}
-.booking-modal-card{{position:relative;width:min(560px,100%);max-height:calc(100dvh - 36px);overflow:auto;padding:28px;border:1px solid var(--line);border-radius:22px;background:var(--surface);box-shadow:0 32px 90px rgba(0,0,0,.34)}}
-.booking-close{{position:absolute;inset-block-start:14px;inset-inline-end:14px;width:40px;height:40px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);color:var(--muted);font-size:25px;line-height:1;cursor:pointer}}
-.booking-brand{{display:grid;place-items:center;width:58px;height:46px;margin-bottom:15px;border-radius:13px;background:linear-gradient(135deg,#24bce2,#4385f5);color:#062333;font-weight:900;box-shadow:0 10px 28px rgba(43,184,230,.22)}}
+.booking-dialog[hidden],.booking-dialog [hidden]{{display:none!important}}
+/* html,body თავად scroll-კონტეინერებია (overflow-x), ამიტომ ორივე იკეტება. */
+html.booking-open,body.booking-open{{overflow:hidden}}
+.booking-modal-card{{position:relative;width:min(560px,100%);max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);overflow:auto;overscroll-behavior:contain;scroll-padding:16px 0 96px;padding:28px 28px 0;border:1px solid var(--line);border-radius:22px;background:var(--surface);box-shadow:0 32px 90px rgba(0,0,0,.34)}}
+.booking-close{{position:absolute;inset-block-start:14px;inset-inline-end:14px;width:44px;height:44px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);color:var(--muted);font-size:25px;line-height:1;cursor:pointer}}
+.booking-brand{{display:flex;align-items:center;min-height:30px;margin-bottom:15px;padding-inline-end:52px;font-weight:700}}
+.booking-brand img{{width:auto;height:30px;display:block}}
 .inquiry-mini{{margin:0;padding:0;background:transparent}}
 .inquiry-mini h2{{font-size:24px;line-height:1.25;margin:0 0 6px}}
 .booking-lead{{max-width:440px;margin:0 0 16px;color:var(--muted);font-size:13px;line-height:1.55}}
 .booking-choice{{display:grid;gap:2px;margin:0 0 14px;padding:10px 12px;border:1px solid rgba(45,212,191,.28);border-radius:12px;background:rgba(45,212,191,.08)}}
+.booking-off{{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-inline-start:4px solid #b3261e;border-radius:12px;color:var(--ink);font-size:15px;font-weight:600;line-height:1.45}}
 .booking-choice small{{color:var(--muted);font-size:11px}}.booking-choice strong{{font-size:14px;color:var(--ink)}}
 .inquiry-grid{{display:grid;grid-template-columns:1fr 1fr;gap:11px}}
 .inquiry-grid label{{display:grid;gap:5px;font-size:12px;color:var(--muted)}}
-.inquiry-grid input,.inquiry-grid textarea{{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink);font:inherit}}
+/* 16px: უფრო პატარა ველზე შეხებისას iOS გვერდს ადიდებს. */
+.inquiry-grid input,.inquiry-grid textarea{{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}}
+[dir=rtl] .inquiry-grid input[dir=ltr]{{text-align:right}}
+.inquiry-grid [aria-invalid=true]{{border-color:#c0392b}}
+.inquiry-field{{display:grid;gap:5px;align-content:start;min-width:0}}
+.inquiry-err{{color:#b3261e;font-size:13px;line-height:1.35}}.inquiry-err:empty{{display:none}}
+.inquiry-quote{{grid-column:1/-1;margin:0;font-size:14px;line-height:1.5;color:var(--ink);font-weight:600}}.inquiry-quote:empty{{display:none}}
+.inquiry-grid .inquiry-note{{grid-column:1/-1;margin:0!important}}
 .inquiry-grid input::placeholder,.inquiry-grid textarea::placeholder{{color:var(--ink-3)}}
 .inquiry-grid input:focus-visible,.inquiry-grid textarea:focus-visible{{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}}
 .inquiry-grid input{{height:46px}}.inquiry-grid textarea{{resize:vertical;min-height:68px}}
 .inquiry-notes{{grid-column:1/-1}}
-.inquiry-driver{{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--ink-2);min-height:40px}}
-.inquiry-grid .inquiry-driver input{{width:18px;height:18px;flex:none;padding:0;border-radius:5px;accent-color:var(--accent)}}
-.inquiry-actions{{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:15px}}
-.inquiry-actions .btn{{width:100%;min-height:46px}}
-.inquiry-status{{min-height:1.3em;margin:7px 0 0;color:var(--muted);font-size:12px}}
+.inquiry-grid .inquiry-driver{{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink-2);min-height:44px}}
+.inquiry-grid .inquiry-driver input{{width:22px;height:22px;flex:none;padding:0;border-radius:5px;accent-color:var(--accent)}}
+/* გაგზავნის ღილაკი, სტატუსი და ჩავარდნის შემდეგი ნაბიჯი ფურცლის ქვედა კიდეს
+   ეკვრის — ფორმა მათ ქვეშ იძვრის და ისინი ყოველთვის ჩანს. */
+.inquiry-foot{{position:sticky;bottom:0;z-index:2;margin:14px -28px 0;padding:10px 28px 18px;background:var(--surface);border-top:1px solid var(--line)}}
+.inquiry-actions,.inquiry-fail{{display:flex;gap:10px}}.inquiry-fail{{margin-bottom:10px}}
+.inquiry-foot .btn,.booking-done .btn{{display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;min-height:48px;padding:8px 10px;font-size:15px;line-height:1.2;text-align:center}}
+.inquiry-foot .inquiry-fail a[href^="tel:"]{{display:flex;flex:0 0 auto;white-space:nowrap}}
+.inquiry-actions .btn[type=submit]{{flex-grow:1.6;font-size:16px}}
+.inquiry-status{{margin:0 0 9px;color:var(--ink);font-size:14px;line-height:1.45}}.inquiry-status:empty{{display:none}}
+.booking-done{{display:grid;justify-items:center;gap:12px;padding:8px 0 28px;text-align:center;outline:0}}
+.booking-done-mark{{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#1faa53;color:#fff;font-size:34px;line-height:1}}
+.booking-done .booking-done-text{{text-align:center;margin:0;max-width:400px;font-size:18px;line-height:1.45;font-weight:600;color:var(--ink)}}
+.booking-done-info{{display:grid;gap:3px;margin:0;color:var(--ink-2);font-size:15px}}
+.booking-done .btn{{width:100%}}
 .car-actions{{display:flex;align-items:center;gap:10px}}.book-car-link{{border:0;padding:0;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:750;cursor:pointer}}
 .booking-hero-cta{{margin-top:8px}}
-@media(max-width:600px){{.booking-dialog{{place-items:end center;padding:0}}.booking-modal-card{{width:100%;max-height:92dvh;padding:24px 18px calc(20px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}}.inquiry-grid{{grid-template-columns:1fr}}.inquiry-notes{{grid-column:auto}}.inquiry-actions{{grid-template-columns:1fr}}}}
+@media(max-width:600px){{.booking-dialog{{place-items:end center;padding:0}}.booking-modal-card{{width:100%;max-height:92vh;max-height:92dvh;padding:18px 18px 0;border-radius:22px 22px 0 0}}.booking-close{{inset-block-start:11px}}.inquiry-grid{{grid-template-columns:1fr}}.inquiry-notes{{grid-column:auto}}.inquiry-foot{{margin-inline:-18px;padding:10px 18px calc(12px + env(safe-area-inset-bottom))}}.booking-done{{padding-bottom:calc(20px + env(safe-area-inset-bottom))}}}}
 #expgeo.approx{{border-color:#f59e0b;color:#fbbf24}}
 .corner-tools{{position:fixed;inset-block-start:14px;inset-inline-end:18px;z-index:72;display:flex;align-items:center;gap:9px}}
 .corner-tools .corner-langs{{display:flex!important;width:auto;border:1px solid var(--line);padding:3px;background:rgba(11,20,31,.94);backdrop-filter:blur(10px);box-shadow:0 10px 34px rgba(0,0,0,.28)}}

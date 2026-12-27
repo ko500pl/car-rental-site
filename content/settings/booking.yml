@@ -1,7 +1,8 @@
 enabled: true
 payment_required: true
 currency: GEL
-extension_enabled: true
+# extensionRequests-ს ჯერ არავინ კითხულობს — შეთავაზება გამორთულია (2026-12-27).
+extension_enabled: false
 extension_offer_before_end_hours: 24
 extension_min_days: 1
 extension_max_days: 2

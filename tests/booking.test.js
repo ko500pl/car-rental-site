@@ -38,7 +38,10 @@
     10. ძველი (ნდობის ფანჯრის გარეთ) ფასის დოკუმენტი 'live'-ად არ ითვლება
     31. FH_BOOKING.open: დიალოგი იხსნება, მანქანა არჩეულია, შენიშვნა შევსებულია
     32. FH_BOOKING.open: კლიენტის დაწერილ შენიშვნას მეორე გახსნა არ შლის
-    33. FH_BOOKING.open: უცნობი მანქანა არ ირჩევა; გვერდზე დიალოგი არ არის — false */
+    33. FH_BOOKING.open: უცნობი მანქანა არ ირჩევა; გვერდზე დიალოგი არ არის — false
+    გაშვების წინა გასწორება: ჩავარდნა ყოველთვის WhatsApp-ით სრულდება, მინიმალური
+    ხელახალი ცდა, ხაფანგი, ციფრები, ერთი დღე, ველის შემოწმება, phoneLive, ენები;
+    auth.js: საჯარო სახელი და გადახდის წარწერა */
 
 const assert = require('assert');
 const fs = require('fs');
@@ -48,15 +51,19 @@ const vm = require('vm');
 // quality gate's unittest discovery can reach it.
 const SRC = fs.readFileSync(__dirname + '/../static/booking.js', 'utf8');
 
+/// ენების ცხრილები თვითონ სკრიპტიდან: ტესტი იმავე სტრიქონებს ადარებს, რასაც
+/// კლიენტი ხედავს, და არა მათ ასლს.
+function tableOf(name) {
+  const m = SRC.match(new RegExp('var ' + name + ' = (\\{[\\s\\S]*?\\n  \\});'));
+  assert.ok(m, name + ' ცხრილი booking.js-ში ვერ მოიძებნა');
+  return vm.runInNewContext('(' + m[1] + ')');
+}
+const TEXT = tableOf('TEXT');
+
 const HOUR = 3600 * 1000;
-const T = {
-  sending: 'იგზავნება…',
-  success: 'მოთხოვნა მიღებულია. ჯავშანი დადასტურებული არ არის, სანამ გადახდა არ შესრულდება.',
-  failed: 'მოთხოვნა ვერ გაიგზავნა. სცადეთ ხელახლა.',
-  queued: 'კავშირი არ არის. მოთხოვნა ამ გვერდზე შენახულია და კავშირის აღდგენისას თავად გაიგზავნება — გვერდი ღია დატოვეთ. თუ დახურავთ, მოთხოვნა დაიკარგება; სასწრაფო შემთხვევაში მოგვწერეთ WhatsApp-ზე.',
-  tooLong: 'ერთ მოთხოვნაში მაქსიმუმ 365 ღამეა შესაძლებელი. შეამოკლეთ პერიოდი ან მოგვწერეთ WhatsApp-ზე.',
-  busy: 'ამ თარიღებზე ეს მოდელი დაკავებული ჩანს — მოთხოვნას მაინც განვიხილავთ.',
-};
+const T = Object.assign({}, TEXT.ka, {
+  success: 'მოთხოვნა მიღებულია. მალე დაგიკავშირდებით მანქანისა და დეტალების დასადასტურებლად.',
+});
 
 // ── თარიღები ───────────────────────────────────────────────────────────
 function ymd(offsetDays) {
@@ -75,6 +82,11 @@ function encode(v) {
     return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   }
   if (typeof v === 'boolean') return { booleanValue: v };
+  if (v && typeof v === 'object') {
+    const inner = {};
+    Object.keys(v).forEach(function (k) { inner[k] = encode(v[k]); });
+    return { mapValue: { fields: inner } };
+  }
   return { stringValue: String(v) };
 }
 function fsDocOf(col, slug, fields) {
@@ -90,9 +102,16 @@ function makeRoot(fields) {
   const status = { textContent: '' };
   const quote = { textContent: '', parentNode: { insertBefore() {} } };
   const button = { disabled: false };
+  const link = () => ({ href: '', hidden: false, get text() { return decodeURIComponent((this.href.split('?text=')[1] || '')); } });
+  const wa = link(), failWa = link();
+  const fail = { hidden: true }, grid = { inert: false }, off = { hidden: true, textContent: '' };
+  const errs = {};
+  const done = { hidden: true, focused: 0, scrolled: 0, wa: link(), text: { textContent: '' }, car: { textContent: '' }, dates: { textContent: '' },
+    focus() { done.focused += 1; }, scrollIntoView() { done.scrolled += 1; },
+    querySelector(sel) { return { '[data-done-wa]': done.wa, '[data-done-text]': done.text, '[data-done-car]': done.car, '[data-done-dates]': done.dates }[sel] || null; } };
   function field(name) {
     if (!els[name]) {
-      const el = { name: name, min: '', addEventListener() {} };
+      const el = { name: name, min: '', on: [], addEventListener(ev, fn) { if (ev === 'input') el.on.push(fn); }, setAttribute() {}, removeAttribute() {}, focus() { root.focused = name; } };
       // `value` reads and writes the same bag FormData reads from, as the
       // real form does.
       Object.defineProperty(el, 'value', {
@@ -109,19 +128,28 @@ function makeRoot(fields) {
     status: status,
     quote: quote,
     button: button,
+    wa: wa, grid: grid, off: off, fail: fail, failWa: failWa, errs: errs, done: done, hidden: false,
+    parentNode: { querySelector(sel) { return sel === '[data-booking-done]' ? done : null; } },
     querySelector(sel) {
+      const e = sel.match(/^\[data-err="(.+)"\]$/);
+      if (e) return (errs[e[1]] = errs[e[1]] || { textContent: '' });
+      if (sel === '.inquiry-grid') return grid;
+      if (sel === '[data-car-off]') return off;
+      if (sel === '[data-booking-choice]') return root.choice || null;
+      if (sel === '[data-inquiry-fail]') return fail;
+      if (sel === '[data-fail-wa]') return failWa;
       const m = sel.match(/^\[name="(.+)"\]$/);
       if (m) return field(m[1]);
       if (sel === '.inquiry-status') return status;
       if (sel === '[data-quote]') return quote;
       if (sel === '[type="submit"]') return button;
-      if (sel === '[data-inquiry-wa]') return { addEventListener() {} };
+      if (sel === '[data-inquiry-wa]') return Object.assign(wa, { addEventListener() {} });
       return null;
     },
     addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
     reportValidity() { return true; },
     reset() { Object.keys(fields).forEach(function (k) { delete fields[k]; }); },
-    fire(ev) { (listeners[ev] || []).forEach(function (fn) { fn({ preventDefault() {} }); }); },
+    fire(ev, more) { (listeners[ev] || []).forEach(function (fn) { fn(Object.assign({ preventDefault() {} }, more)); }); },
   };
   return root;
 }
@@ -134,7 +162,15 @@ const settle = async () => { for (let i = 0; i < 25; i++) await new Promise((r) 
 ///   fleet      — fields of the live fleet document (null = 404)
 ///   avail      — fields of the live availability document (null = 404)
 ///   cars       — the whole FH_CFG.cars map (default: one baked car, audi-q5)
-///   write      — 'hang' | 'lostAck' | 'denied' (default: accepted)
+///   write      — 'hang' | 'lostAck' | 'denied' | 'deniedFull' (only the
+///                minimal document passes) | 'lostDenied' (the first write
+///                landed, its answer says denied) (default: accepted)
+///   writeAfter — ms (fake clock) before each write is answered
+///   sdk        — 'blocked' | 'hang' | 'late' (20 s) | 'absent' (default: loads)
+///   anon       — 'hang' | an error code (default: signs in)
+///   lang       — the page language (default: ka)
+///   settings   — fields of fleet/_settings; default phoneLive: true, so the
+///                phone's documents count; null = the document is missing
 ///   getMode    — 'cache' | 'unavailable' (default: the server answers)
 ///   fetchAfter — ms (fake clock) before fetch answers; default: at once
 ///   fetchHangs — fetch never answers (a phone in a tunnel)
@@ -148,22 +184,39 @@ async function start(opts) {
     name: 'Nino Beridze', phone: '+995555123456', page_url: '',
   }, opts.fields || {});
   const root = makeRoot(fields);
+  if (opts.lang) root.dataset.lang = opts.lang;
+  const events = [];
 
   // ხელოვნური საათი: setTimeout არ ელოდება, advance() ამოქმედებს.
   let now = 0, seq = 0;
   const timers = [];
   const fetched = [];
-  const db = { docs: {}, setCalls: 0, hung: [] };
+  const db = { docs: {}, setCalls: 0, writes: [], hung: [] };
   const docListeners = {};
 
   const M = {
-    auth: { signInAnonymously() { return Promise.resolve({ user: { uid: 'u1' } }); } },
+    auth: { signInAnonymously() {
+      if (opts.anon === 'hang') return new Promise(function () {});
+      if (opts.anon) return Promise.reject({ code: opts.anon });
+      return Promise.resolve({ user: { uid: 'u1' } });
+    } },
     db: {
       serverTimestamp() { return 'TS'; },
       collection(_d, name) { return { col: name }; },
       doc(_d, col, id) { return { col: col, id: id }; },
       setDoc(ref, data) {
         db.setCalls += 1;
+        db.writes.push({ id: ref.id, data: data });
+        if (opts.writeAfter) {
+          return new Promise(function (resolve) { sandbox.setTimeout(resolve, opts.writeAfter); }).then(function () { return answer(ref, data); });
+        }
+        return answer(ref, data);
+        function answer(ref, data) {
+        if (opts.write === 'deniedFull' && 'priceSource' in data) return Promise.reject({ code: 'permission-denied' });
+        if (opts.write === 'lostDenied' && db.setCalls === 1) {
+          db.docs[ref.col + '/' + ref.id] = data;
+          return Promise.reject({ code: 'permission-denied' });
+        }
         if (opts.write === 'denied') return Promise.reject({ code: 'permission-denied' });
         const key = ref.col + '/' + ref.id;
         // Offline, the real SDK neither resolves nor rejects: the mutation
@@ -185,6 +238,7 @@ async function start(opts) {
           return Promise.reject({ code: 'unavailable' });
         }
         return Promise.resolve();
+        }
       },
       getDoc(ref) {
         const key = ref.col + '/' + ref.id;
@@ -203,25 +257,38 @@ async function start(opts) {
   };
 
   const cfg = {
-    projectId: 'p', whatsapp: '',
+    projectId: 'p', whatsapp: '995000000001',
     cars: opts.cars || { 'audi-q5': opts.built || { p1: 100, p7: 90, p30: 80, dep: 500 } },
   };
   const choice = { hidden: true, name: { textContent: '' }, querySelector() { return choice.name; } };
+  root.choice = choice;
+  const closeBtn = { focused: 0, focus() { closeBtn.focused += 1; } };
   const dialog = {
+    closeBtn: closeBtn,
     hidden: true,
-    querySelector(sel) { return sel === '[data-inquiry]' ? root : (sel === '[data-booking-choice]' ? choice : null); },
+    querySelector(sel) { return sel === '[data-inquiry]' ? root : (sel === '[data-booking-choice]' ? choice : (sel === '[data-booking-done]' ? root.done : (sel === '[data-booking-close]' ? closeBtn : null))); },
   };
   const sandbox = {
     window: {
       PLANNER_DATA: { fleet: [{ s: 'toyota-prius', n: 'Toyota Prius' }] },
       FH_CFG: cfg,
-      FH: { firebase() { return Promise.resolve({ M: M, db: {}, auth: {} }); } },
+      FH: opts.sdk === 'absent' ? undefined : { firebase() {
+        // auth.js იმპორტის შეცდომას თავად იჭერს: firebase() არ ვარდება,
+        // ცარიელ ობიექტს აბრუნებს.
+        if (opts.sdk === 'blocked') return Promise.resolve({ db: undefined, auth: undefined, M: {}, app: undefined });
+        if (opts.sdk === 'late') return new Promise(function (ok) { sandbox.setTimeout(function () { ok({ M: M, db: {}, auth: {} }); }, 20000); });
+        if (opts.sdk === 'hang') return new Promise(function () {});
+        return Promise.resolve({ M: M, db: {}, auth: {} });
+      } },
+      RentUpAnalytics: { track(name, params) { events.push({ name: name, params: params }); return false; },
+        bookingParams() { return { car_id: fields.car_slug }; }, carParams() { return {}; } },
     },
     document: {
       readyState: 'complete',
       querySelectorAll(sel) { return sel === '[data-inquiry]' ? [root] : []; },
       querySelector(sel) { return opts.dialog && sel === '[data-booking-dialog]' ? dialog : null; },
       body: { classList: { add() {}, remove() {} } },
+      documentElement: { classList: { add() {}, remove() {} } },
       getElementById() { return null; },
       // The page redraws the quote on `fh:live-availability`; the fake has
       // to deliver it or the calendar tests would look at a stale box.
@@ -238,6 +305,10 @@ async function start(opts) {
       if (opts.fetchHangs) return new Promise(function () {});
       const m = String(url).match(/documents\/(fleet|availability)\/(.+)$/);
       if (!m) return Promise.reject(new TypeError('Failed to fetch'));
+      if (m[2] === '_settings') {
+        const st = opts.settings === undefined ? { phoneLive: true } : opts.settings;
+        return Promise.resolve(st ? { ok: true, json() { return Promise.resolve(fsDocOf('fleet', '_settings', st)); } } : { ok: false });
+      }
       const f = (opts.fleetSlug && m[2] !== opts.fleetSlug) ? null
         : opts[m[1] === 'fleet' ? 'fleet' : 'avail'];
       const answer = f
@@ -249,6 +320,7 @@ async function start(opts) {
         sandbox.setTimeout(function () { resolve(answer); }, opts.fetchAfter);
       });
     },
+    localStorage: { getItem() { return JSON.stringify(opts.saved || {}); }, setItem() {} },
     setTimeout: function (fn, ms) {
       const id = ++seq;
       timers.push({ id: id, at: now + (ms || 0), fn: fn });
@@ -287,9 +359,18 @@ async function start(opts) {
   await settle();
 
   const h = {
-    root: root, dialog: dialog, choice: choice, win: sandbox.window, cfg: cfg, db: db, fetched: fetched,
+    root: root, sandbox: sandbox, dialog: dialog,
+    close() { (docListeners.keydown || []).forEach(function (fn) { fn({ key: 'Escape' }); }); },
+    choice: choice, win: sandbox.window, cfg: cfg, db: db, fetched: fetched, events: events,
+    named(n) { return events.filter(function (e) { return e.name === n; }); },
     docs() { return Object.keys(db.docs).map(function (k) { return db.docs[k]; }); },
     submit() { root.fire('submit'); },
+    type(k, v) { fields[k] = v; root.querySelector('[name="' + k + '"]').on.forEach(function (fn) { fn(); }); root.fire('input', { target: { name: k } }); },
+    /// A tap on a page button [data-booking-open].
+    tap(car, name) {
+      const b = { dataset: { car: car, carName: name }, focus() {}, closest(s) { return s === '[data-booking-open]' ? b : null; } };
+      (docListeners.click || []).forEach(function (fn) { fn({ target: b, preventDefault() {} }); });
+    },
     skew(ms) { skew += ms; },
     // The server finally answers the writes that were waiting in the queue.
     ack() { db.hung.splice(0).forEach(function (w) { w.ack(); }); },
@@ -491,6 +572,8 @@ test('რიგში მდგარი ჩანაწერი უარყ�
   await r.advance(30000);
   assert.strictEqual(r.root.status.textContent, T.queued);
   r.nack('permission-denied');
+  await settle();
+  r.nack('permission-denied');   // მინიმალური ჩანაწერიც
   await settle();
   assert.strictEqual(r.root.status.textContent, T.failed);
   assert.strictEqual(r.docs().length, 0);
@@ -743,7 +826,7 @@ test('366 ღამე: კლიენტი ამას ფორმის �
   r.submit();
   await r.advance(5000);
   assert.strictEqual(r.docs().length, 0);
-  assert.strictEqual(r.root.status.textContent, T.tooLong);
+  assert.strictEqual(r.root.errs.end.textContent, T.tooLong);
   assert.strictEqual(r.root.button.disabled, false);
   // 365 ღამე ჯერ კიდევ გადის.
   const ok = await start({ fields: { start: ymd(1), end: ymd(366) } });
@@ -851,6 +934,830 @@ test('FH_BOOKING.open: უცნობი მანქანა არ ირჩ
   assert.strictEqual(r.win.FH_BOOKING.open(), true, 'opts არასავალდებულოა');
   const bare = await start({ cars: PRIUS });
   assert.strictEqual(bare.win.FH_BOOKING.open({ car: 'toyota-prius', notes: 'x' }), false);
+});
+
+// ── გაშვების წინა გასწორება (2026-12-27): არავინ იკარგება, ტყუილი არ იწერება ──
+const LANGS = ['en', 'ka', 'ru', 'fa', 'he', 'ar'];
+const GREETING = {
+  en: "Hello! I'd like to rent a car from rentup.ge.",
+  ka: 'გამარჯობა! მინდა მანქანის დაქირავება rentup.ge-დან.',
+  ru: 'Здравствуйте! Хочу арендовать автомобиль на rentup.ge.',
+  he: 'שלום! אני רוצה לשכור רכב דרך rentup.ge.',
+  ar: 'مرحبًا! أود استئجار سيارة من rentup.ge.',
+  fa: 'سلام! می‌خواهم از rentup.ge خودرو اجاره کنم.',
+};
+const HOURLESS = { name: 'Audi Q5', p1: 150, p7: 140, p30: 120, dep: 700 };
+/// The state every failed send must end in: the form still full, the button
+/// alive, a WhatsApp link that carries the request.
+function assertFailState(r, fields) {
+  assert.strictEqual(r.root.button.disabled, false, 'ღილაკი ისევ უნდა გაიხსნას');
+  assert.strictEqual(r.root.fail.hidden, false, 'WhatsApp-ისა და ზარის ბლოკი არ ჩანს');
+  assert.strictEqual(r.root.done.hidden, true, 'წარმატების პანელი არ უნდა ჩანდეს');
+  assert.ok(r.root.status.textContent.length > 10, 'ტექსტი ცარიელია');
+  assert.notStrictEqual(r.root.status.textContent, T.sending);
+  assert.ok(r.root.failWa.href.indexOf('https://wa.me/995000000001?text=') === 0, r.root.failWa.href);
+  const f = Object.assign({ name: 'Nino Beridze', requested_car: 'Audi Q5', start: ymd(1), end: ymd(3) }, fields || {});
+  Object.keys(f).forEach(function (k) {
+    assert.ok(r.root.failWa.text.includes(f[k]), k + ' აკლია: ' + r.root.failWa.text);
+    assert.strictEqual(r.root.fields[k], f[k], 'ფორმა არ უნდა დაცარიელდეს: ' + k);
+  });
+}
+function assertFailedEvent(r, reason) {
+  const ev = r.named('booking_failed');
+  assert.strictEqual(ev.length, 1, JSON.stringify(r.events));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ev[0].params)), { reason: reason, car: 'audi-q5', days: 2 });
+}
+
+test('შემოწმებული ფორმულირებები', async () => {
+  assert.strictEqual(TEXT.ar.errPast, 'هذا التاريخ قد مضى.');
+  assert.strictEqual(TEXT.fa.busy, 'به نظر می‌رسد این خودرو در این تاریخ‌ها رزرو شده است — با این حال درخواست شما را بررسی می‌کنیم.');
+  assert.strictEqual(TEXT.ru.busy, 'Похоже, на эти даты эта модель занята — мы всё равно рассмотрим ваш запрос.');
+  for (const k of ['season', 'seasonPart']) {
+    assert.ok(TEXT.he[k].startsWith('תוספת עונתית של {p}% ליולי–אוגוסט כבר כלולה במחיר ההשכרה'), TEXT.he[k]);
+    assert.ok(TEXT.ar[k].startsWith('الزيادة الموسمية {p}% لشهري يوليو وأغسطس محتسبة ضمن الإيجار'), TEXT.ar[k]);
+  }
+});
+
+test('ყველა შეტყობინება ექვსივე ენაზეა და ინგლისურს არ იმეორებს', async () => {
+  for (const name of ['TEXT', 'WA_TEXT']) {
+    const table = tableOf(name), keys = Object.keys(table.en).sort();
+    assert.deepStrictEqual(Object.keys(table).sort(), LANGS.slice().sort());
+    for (const l of LANGS) {
+      assert.deepStrictEqual(Object.keys(table[l]).sort(), keys, name + '.' + l);
+      for (const k of keys) {
+        assert.ok(String(table[l][k]).trim(), l + '.' + k);
+        if (l !== 'en') assert.notStrictEqual(table[l][k], table.en[k], name + '.' + l + '.' + k + ' ინგლისურია');
+      }
+    }
+  }
+  assert.strictEqual(TEXT.ar.deposit, 'الوديعة', 'التأمين დაზღვევაა და არა დეპოზიტი');
+});
+
+test('SDK ვერ იტვირთება (Google დაბლოკილია): ჩავარდნა მაშინვე, WhatsApp-ით', async () => {
+  const r = await start({ sdk: 'blocked', fields: { pickup: 'აეროპორტი' } });
+  r.submit();
+  await r.advance(1);
+  assertFailState(r, { pickup: 'აეროპორტი' });
+  assert.strictEqual(r.root.status.textContent, T.failed);
+  assertFailedEvent(r, 'blocked');
+  assert.strictEqual(r.docs().length, 0);
+});
+
+test('SDK საერთოდ არ პასუხობს: 15 წამში ჩავარდნის მდგომარეობა', async () => {
+  // ცოცხალი ფასიც ჩამოკიდებულია — ორივე ლოდინი ერთად 15 წამს არ სცდება.
+  const r = await start({ sdk: 'hang', fetchHangs: true });
+  r.submit();
+  await r.advance(14900);
+  assert.strictEqual(r.root.status.textContent, T.sending);
+  await r.advance(100);
+  assertFailState(r);
+  assertFailedEvent(r, 'blocked');
+});
+
+test('auth.js საერთოდ არ ჩაიტვირთა: ჩავარდნის მდგომარეობა და არა სიჩუმე', async () => {
+  const r = await start({ sdk: 'absent' });
+  r.submit();
+  await r.advance(1);
+  assertFailState(r);
+  assertFailedEvent(r, 'blocked');
+});
+
+test('ჩაწერა არ დასტურდება: 15 წამში ჩავარდნა; გვიანი დასტური მაინც წარმატებაა', async () => {
+  const r = await start({ write: 'hang' });
+  r.submit();
+  await r.advance(15000);
+  assertFailState(r);
+  assert.strictEqual(r.root.status.textContent, T.queued);
+  assertFailedEvent(r, 'timeout');
+  r.ack();
+  await settle();
+  assert.strictEqual(r.root.done.hidden, false);
+  assert.strictEqual(r.docs().length, 1);
+});
+
+test('შესვლა ჩამოკიდებულია ან უარყოფილია: ჩავარდნის მდგომარეობა', async () => {
+  const hang = await start({ anon: 'hang' });
+  hang.submit();
+  await hang.advance(15000);
+  assertFailState(hang);
+  assert.strictEqual(hang.root.status.textContent, T.failed, 'ჩაწერა ჯერ არ დაწყებულა — „თავად გაიგზავნება" ტყუილია');
+  assertFailedEvent(hang, 'timeout');
+  for (const [code, reason] of [['auth/network-request-failed', 'network'], ['auth/admin-restricted-operation', 'denied']]) {
+    const r = await start({ anon: code });
+    r.submit();
+    await r.advance(1);
+    assertFailState(r);
+    assertFailedEvent(r, reason);
+  }
+});
+
+const LEAST = ['carSlug', 'created', 'days', 'end', 'name', 'paymentStatus', 'phone', 'start', 'status', 'uid'];
+
+test('permission-denied: ზუსტად ერთი ხელახალი ცდა, იმავე id-ით და მინიმალური ველებით', async () => {
+  const r = await start({ write: 'deniedFull' });
+  r.submit();
+  await settle();
+  assert.strictEqual(r.db.writes.length, 2);
+  assert.strictEqual(r.db.writes[0].id, r.db.writes[1].id, 'id იგივე უნდა იყოს');
+  assert.deepStrictEqual(Object.keys(r.db.writes[1].data).sort(), LEAST);
+  assert.strictEqual(r.db.writes[1].data.uid, 'u1');
+  assert.strictEqual(r.docs().length, 1);
+  assert.strictEqual(r.root.done.hidden, false, 'კლიენტი ჩვეულებრივ წარმატებას ხედავს');
+  assert.strictEqual(r.named('booking_failed').length, 0);
+  assert.strictEqual(r.named('booking_request').length, 1);
+});
+
+test('ორივე ცდა უარყოფილია: ჩავარდნის მდგომარეობა, მესამე ცდა არ არის', async () => {
+  const r = await start({ write: 'denied' });
+  r.submit();
+  await settle();
+  assert.strictEqual(r.db.writes.length, 2);
+  assertFailState(r);
+  assertFailedEvent(r, 'denied');
+});
+
+test('ორმაგი დაჭერა მინიმალური ცდის დროსაც ერთ დოკუმენტს ქმნის', async () => {
+  const r = await start({ write: 'deniedFull', writeAfter: 2000 });
+  r.submit();
+  r.submit();
+  await settle();
+  await r.advance(2500);      // პირველი უარყოფილია, მინიმალური გზაშია
+  assert.strictEqual(r.db.writes.length, 2);
+  r.submit();
+  await r.advance(5000);
+  assert.strictEqual(r.db.writes.length, 2);
+  assert.strictEqual(r.docs().length, 1);
+  assert.strictEqual(r.named('booking_request').length, 1);
+});
+
+test('უარყოფა, რომელიც უკვე ჩაწერილ ჯავშანს ეხება, წარმატებაა და არა ჩავარდნა', async () => {
+  // SDK დაკარგული დასტურის მერე იმავე ჩანაწერს თავად იმეორებს; წესებისთვის ეს
+  // უკვე განახლებაა და უარყოფილია, თუმცა ჯავშანი სერვერზეა.
+  const r = await start({ write: 'lostDenied' });
+  r.submit();
+  await settle();
+  assert.strictEqual(r.root.done.hidden, false);
+  assert.strictEqual(r.db.writes.length, 1, 'არსებულ ჯავშანზე მეორე ჩაწერა ზედმეტია');
+  assert.strictEqual(r.docs().length, 1);
+});
+
+test('გვერდის მისამართის # შეიცვალა ჩავარდნის მერე: ხელახალი გაგზავნა დუბლს არ ქმნის', async () => {
+  const r = await start({ write: 'lostAck' });
+  r.submit();
+  await settle();
+  r.sandbox.location.href = 'https://rentup.ge/map/#tour=other';
+  r.submit();
+  await settle();
+  assert.strictEqual(r.docs().length, 1);
+  assert.strictEqual(r.root.done.hidden, false);
+});
+
+test('ხაფანგი შევსებულია: არაფერი იწერება, ადამიანი WhatsApp-ს იღებს', async () => {
+  const r = await start({ fields: { rq_ref7: 'x' } });
+  r.submit();
+  await r.advance(20000);
+  assert.strictEqual(r.db.setCalls, 0);
+  assertFailState(r);
+  assertFailedEvent(r, 'invalid');
+  // `company` აღარ არის ხაფანგი: ბრაუზერი მას თავად ავსებს.
+  const ok = await start({ fields: { company: 'ACME' } });
+  ok.submit();
+  await settle();
+  assert.strictEqual(ok.docs().length, 1);
+});
+
+test('სპარსული და არაბული ციფრები ლათინურად ინახება', async () => {
+  for (const [typed, stored] of [['۰۹۱۲۳۴۵۶۷۸۹', '09123456789'], ['+٩٦٦ ٥٠ ١٢٣ ٤٥٦٧', '+966 50 123 4567'],
+    [' \u200e+995 555 12 34 56 ', '+995 555 12 34 56']]) {
+    const r = await start({ fields: { phone: typed } });
+    r.submit();
+    await settle();
+    assert.strictEqual((r.docs()[0] || {}).phone, stored);
+  }
+});
+
+test('ერთი და იგივე დღე: ერთი დღე, ერთდღიანი ტარიფით', async () => {
+  const r = await start({ fields: { start: ymd(1), end: ymd(1) } });
+  assert.ok(r.root.quote.textContent.includes('100 ₾'), r.root.quote.textContent);
+  r.submit();
+  await settle();
+  const d = r.docs()[0];
+  assert.strictEqual(d.days, 1);
+  assert.strictEqual(d.dailyRateGel, 100);
+  assert.strictEqual(d.rentalGel, 100);
+  assert.strictEqual(d.depositGel, 500);
+});
+
+test('ერთი დღე ივლისში სეზონურ დანამატსაც შეიცავს', async () => {
+  const r = await start({ dialog: true, fields: { start: '2027-07-10', end: '2027-07-10' } });
+  r.cfg.season = { peakMonths: [7, 8], peakPercent: 15 };
+  r.win.FH_BOOKING.open({ car: 'audi-q5' });
+  assert.ok(r.root.quote.textContent.includes('115 ₾'), r.root.quote.textContent);
+});
+
+test('„1 დღე" ყველა ენაზე მხოლობითშია; არაბული მრავლობითი სწორია', async () => {
+  const day = { en: '1 day ', he: 'יום אחד', ar: 'يوم واحد', ka: '1 დღე', ru: '1 дн.', fa: 'یک روز' };
+  for (const l of LANGS) {
+    const r = await start({ lang: l, fields: { start: ymd(1), end: ymd(2) } });
+    assert.ok(r.root.quote.textContent.indexOf(day[l]) === 0, l + ': ' + r.root.quote.textContent);
+  }
+  const he2 = await start({ lang: 'he', fields: { start: ymd(1), end: ymd(3) } });
+  assert.ok(he2.root.quote.textContent.indexOf('יומיים ·') === 0, he2.root.quote.textContent);
+  for (const [n, txt] of [[2, 'يومان'], [5, '5 أيام'], [14, '14 يومًا']]) {
+    const r = await start({ lang: 'ar', fields: { start: ymd(1), end: ymd(1 + n) } });
+    assert.ok(r.root.quote.textContent.indexOf(txt) === 0, r.root.quote.textContent);
+  }
+});
+
+test('წარმატება: ფორმას პანელი ცვლის — ტექსტი, მანქანა, თარიღები, WhatsApp', async () => {
+  const want = {
+    en: "Request received. We'll contact you shortly to confirm the car and the details.",
+    ka: 'მოთხოვნა მიღებულია. მალე დაგიკავშირდებით მანქანისა და დეტალების დასადასტურებლად.',
+    ru: 'Заявка получена. Мы скоро свяжемся с вами, чтобы подтвердить автомобиль и детали.',
+    he: 'הבקשה התקבלה. ניצור איתך קשר בקרוב כדי לאשר את הרכב והפרטים.',
+    ar: 'تم استلام طلبك. سنتواصل معك قريبًا لتأكيد السيارة والتفاصيل.',
+    fa: 'درخواست شما دریافت شد. به‌زودی برای تأیید خودرو و جزئیات با شما تماس می‌گیریم.',
+  };
+  for (const l of LANGS) {
+    const r = await start({ lang: l });
+    r.submit();
+    await settle();
+    const d = r.root.done;
+    assert.strictEqual(d.hidden, false);
+    assert.strictEqual(r.root.hidden, true, 'ფორმა უნდა დაიმალოს');
+    assert.strictEqual(d.text.textContent, want[l]);
+    assert.strictEqual(d.car.textContent, 'Audi Q5');
+    assert.ok(d.dates.textContent.includes(ymd(1)) && d.dates.textContent.includes(ymd(3)));
+    assert.ok(d.wa.text.indexOf(GREETING[l]) === 0 && d.wa.text.includes('Audi Q5'), d.wa.text);
+    assert.ok(d.focused && d.scrolled, 'პანელი უნდა გამოჩნდეს და ფოკუსი მიიღოს');
+  }
+});
+
+test('წარმატების მერე დახურული დიალოგი ისევ ფორმით იხსნება', async () => {
+  const r = await start({ dialog: true });
+  r.win.FH_BOOKING.open({ car: 'audi-q5' });
+  Object.assign(r.root.fields, { start: ymd(1), end: ymd(3) });
+  r.submit();
+  await settle();
+  assert.strictEqual(r.root.done.hidden, false);
+  r.close();
+  assert.strictEqual(r.dialog.hidden, true);
+  r.win.FH_BOOKING.open({ car: 'audi-q5' });
+  assert.strictEqual(r.root.done.hidden, true);
+  assert.strictEqual(r.root.hidden, false);
+  assert.strictEqual(r.root.status.textContent, '');
+});
+
+test('WhatsApp ბმული თავიდანვე ცოცხალია, გვერდის ენაზე, და ფორმას მიჰყვება', async () => {
+  for (const l of LANGS) {
+    const r = await start({ lang: l, dialog: true, fields: { start: '', end: '', car_slug: '', requested_car: '', name: '', phone: '' } });
+    assert.strictEqual(r.root.wa.href, 'https://wa.me/995000000001?text=' + encodeURIComponent(GREETING[l]));
+    r.type('start', ymd(4));
+    r.type('end', ymd(6));
+    r.win.FH_BOOKING.open({ car: 'audi-q5' });
+    const t = r.root.wa.text;
+    assert.ok(t.indexOf(GREETING[l]) === 0, t);
+    assert.ok(t.includes(ymd(4)) && t.includes(ymd(6)), t);
+    assert.ok(/audi-q5/i.test(t), t);
+    if (l !== 'en') assert.ok(!/\b(Car|Dates|Name|Pickup|Hello)\b/.test(t), 'ინგლისური: ' + t);
+  }
+});
+
+test('ფასი გაგზავნისას შეიცვალა: შეტყობინება ჩანს, ღილაკი ცოცხალია', async () => {
+  const want = {
+    en: 'The price was just updated. Please check it and send again.',
+    ka: 'ფასი ახლახან განახლდა. გთხოვთ, გადაამოწმოთ და თავიდან გაგზავნოთ.',
+    ru: 'Цена только что обновилась. Проверьте её и отправьте ещё раз.',
+    he: 'המחיר התעדכן זה עתה. בדקו אותו ושלחו שוב.',
+    ar: 'تم تحديث السعر للتو. يرجى التحقق منه ثم الإرسال مرة أخرى.',
+    fa: 'قیمت همین حالا به‌روز شد. لطفاً آن را بررسی کنید و دوباره ارسال کنید.',
+  };
+  for (const l of LANGS) {
+    const r = await start({ lang: l, fleet: LIVE_FLEET(), fetchAfter: 500 });
+    r.submit();
+    await r.advance(500);
+    assert.strictEqual(r.root.status.textContent, want[l]);
+    assert.strictEqual(r.root.button.disabled, false);
+    assert.strictEqual(r.root.fail.hidden, true, 'ეს ჩავარდნა არ არის');
+    assert.strictEqual(r.named('booking_failed').length, 0);
+  }
+});
+
+test('რასაც წესი უარყოფს, ფორმა გაგზავნამდე ველთან წერს', async () => {
+  const cases = [
+    [{ name: 'a' }, 'name', 'errName'], [{ name: '  ა ' }, 'name', 'errName'], [{ name: '😀' }, 'name', 'errName'],
+    [{ name: 'ა'.repeat(121) }, 'name', 'errLong'],
+    [{ phone: '1234' }, 'phone', 'errPhone'], [{ phone: 'call me later' }, 'phone', 'errPhone'],
+    [{ phone: '1'.repeat(33) }, 'phone', 'errPhone'],
+    [{ email: 'x'.repeat(160) + '@a.ge' }, 'email', 'errEmail'], [{ email: 'nino' }, 'email', 'errEmail'],
+    [{ pickup: 'x'.repeat(161) }, 'pickup', 'errLong'], [{ dropoff: 'x'.repeat(161) }, 'dropoff', 'errLong'],
+    [{ notes: 'x'.repeat(2001) }, 'notes', 'errLong'],
+    [{ start: '' }, 'start', 'choose'], [{ end: '' }, 'end', 'choose'],
+    [{ end: '20277-01-01' }, 'end', 'choose'],
+    [{ start: ymd(5), end: ymd(2) }, 'end', 'invalid'], [{ start: ymd(-3), end: ymd(2) }, 'start', 'errPast'],
+    [{ start: ymd(1), end: ymd(367) }, 'end', 'tooLong'],
+  ];
+  for (const [f, field, key] of cases) {
+    const r = await start({ fields: f });
+    r.submit();
+    await r.advance(20000);
+    const label = JSON.stringify(f).slice(0, 60);
+    assert.strictEqual(r.db.setCalls, 0, label);
+    assert.strictEqual((r.root.errs[field] || {}).textContent, T[key], label);
+    assert.strictEqual(r.root.focused, field, label);
+    assert.strictEqual(r.root.button.disabled, false);
+  }
+  // გასწორების მერე შეტყობინება ქრება და მოთხოვნა მიდის.
+  const r = await start({ fields: { phone: '12' } });
+  r.submit();
+  await settle();
+  r.type('phone', '+995555123456');
+  r.submit();
+  await settle();
+  assert.strictEqual(r.root.errs.phone.textContent, '');
+  assert.strictEqual(r.docs().length, 1);
+});
+
+test('phoneLive გამორთულია: ტელეფონის დოკუმენტი არც ფასს ცვლის და არც „დაკავებულია"-ს წერს', async () => {
+  for (const settings of [null, {}, { phoneLive: false }, { phoneLive: 'true' }, { phoneLive: 1 }]) {
+    const r = await start({ settings: settings, fleet: LIVE_FLEET(), avail: BUSY_CALENDAR(HOUR) });
+    const label = JSON.stringify(settings);
+    assert.ok(r.root.quote.textContent.includes('100 ₾'), label + r.root.quote.textContent);
+    assert.ok(!r.root.quote.textContent.includes(T.busy), label);
+    r.submit();
+    await settle();
+    assert.strictEqual(r.docs()[0].priceSource, 'built', label);
+  }
+  const on = await start({ settings: { phoneLive: true }, fleet: LIVE_FLEET(), avail: BUSY_CALENDAR(HOUR) });
+  assert.ok(on.root.quote.textContent.includes('150 ₾'));
+  assert.ok(on.root.quote.textContent.includes(T.busy));
+});
+
+test('phoneLive გამორთულია: პატრონის ხელით დაწერილი ფასი მაინც მოქმედებს', async () => {
+  const at = ago(1000 * HOUR);
+  const r = await start({ settings: null, fleet: Object.assign({}, HOURLESS, { updatedAt: at, webAt: at }) });
+  assert.ok(r.root.quote.textContent.includes('150 ₾'), r.root.quote.textContent);
+  r.submit();
+  await settle();
+  assert.strictEqual(r.docs()[0].priceSource, 'live');
+  assert.strictEqual(r.fetched.filter(function (u) { return /fleet\/_settings$/.test(u); }).length, 1, 'ერთხელ იკითხება');
+});
+
+test('საათის გადაწევა: მხოლოდ დაბრუნების დღეს დაკავებული მანქანა თავისუფალია', async () => {
+  const tz = process.env.TZ;
+  try {
+    for (const zone of ['Asia/Jerusalem', 'Europe/Berlin', 'Asia/Tbilisi']) {
+      process.env.TZ = zone;
+      const f = { start: '2027-10-29', end: '2027-11-01' };
+      const free = { from: '2027-10-28', free: [1, 1, 1, 1, 0, 1], updatedAt: ago(HOUR) };
+      const r = await start({ fields: f, avail: free });
+      assert.ok(!r.root.quote.textContent.includes(T.busy), zone);
+      const last = await start({ fields: f, avail: Object.assign({}, free, { free: [1, 1, 1, 0, 1, 1] }) });
+      assert.ok(last.root.quote.textContent.includes(T.busy), zone + ' ბოლო ღამე');
+    }
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+test('დამახსოვრებული წარსული თარიღი დიალოგში არ ჯდება', async () => {
+  const r = await start({ dialog: true, saved: { start: ymd(-9), end: ymd(-6) }, fields: { start: '', end: '' } });
+  r.win.FH_BOOKING.open();
+  assert.strictEqual(r.root.fields.start, '');
+  assert.strictEqual(r.root.fields.end, '');
+  const ok = await start({ dialog: true, saved: { start: ymd(9), end: ymd(12) }, fields: { start: '', end: '' } });
+  ok.win.FH_BOOKING.open();
+  assert.strictEqual(ok.root.fields.start, ymd(9));
+  assert.strictEqual(ok.root.fields.end, ymd(12));
+});
+
+// ── შემოწმების შენიშვნები (რაუნდი 1) ────────────────────────────────────
+const TWO = { 'audi-q5': { p1: 100, p7: 90, p30: 80, dep: 500 }, 'toyota-prius': { p1: 75, p7: 68, p30: 56, dep: 300 } };
+
+test('გაგზავნისას სხვა მანქანის გახსნა გაგზავნილს ვერ ცვლის: პანელიც და მოვლენაც Audi-ზეა', async () => {
+  for (const how of ['tap', 'api']) {
+    const r = await start({ dialog: true, cars: TWO, writeAfter: 4000 });
+    r.tap('audi-q5', 'Audi Q5');
+    r.submit();
+    await settle();
+    r.close();
+    if (how === 'tap') r.tap('toyota-prius', 'Toyota Prius');
+    else assert.strictEqual(r.win.FH_BOOKING.open({ car: 'toyota-prius', notes: 'სხვა' }), true);
+    assert.strictEqual(r.dialog.hidden, false, 'დიალოგი ჩანს — გაგზავნა გრძელდება');
+    assert.strictEqual(r.root.fields.car_slug, 'audi-q5');
+    await r.advance(5000);
+    assert.strictEqual(r.docs().length, 1);
+    assert.strictEqual(r.docs()[0].carSlug, 'audi-q5');
+    assert.strictEqual(r.root.done.hidden, false);
+    assert.strictEqual(r.root.done.car.textContent, 'Audi Q5');
+    assert.ok(r.root.done.wa.text.includes('Audi Q5') && !r.root.done.wa.text.includes('Prius'));
+    assert.strictEqual(r.named('booking_request')[0].params.car_id, 'audi-q5');
+    // დახურვის მერე ახალი მანქანა ჩვეულებრივ იხსნება.
+    r.close();
+    r.tap('toyota-prius', 'Toyota Prius');
+    assert.strictEqual(r.root.fields.car_slug, 'toyota-prius');
+    assert.strictEqual(r.root.hidden, false);
+  }
+});
+
+test('გაგზავნის ჩავარდნაც გაგზავნილ მანქანას ასახელებს', async () => {
+  const r = await start({ dialog: true, cars: TWO, sdk: 'hang' });
+  r.tap('audi-q5', 'Audi Q5');
+  r.submit();
+  await settle();
+  r.close();
+  r.tap('toyota-prius', 'Toyota Prius');
+  await r.advance(15000);
+  assertFailState(r);
+  assertFailedEvent(r, 'blocked');
+});
+
+test('გაგზავნისას ველები იკეტება და ნებისმიერი შედეგის მერე იხსნება', async () => {
+  for (const o of [{ writeAfter: 2000 }, { writeAfter: 2000, write: 'denied' }]) {
+    const r = await start(o);
+    assert.strictEqual(r.root.grid.inert, false);
+    r.submit();
+    await settle();
+    assert.strictEqual(r.root.grid.inert, true);
+    await r.advance(6000);
+    assert.strictEqual(r.root.grid.inert, false);
+  }
+});
+
+test('„თავად გაიგზავნება" მხოლოდ მაშინ იწერება, როცა ჩაწერა Firestore-ს გადაეცა', async () => {
+  const r = await start({ sdk: 'late' });
+  r.submit();
+  await r.advance(15000);
+  assertFailState(r);
+  assert.strictEqual(r.root.status.textContent, T.failed);
+  r.submit();                 // მეორე დაჭერა იმავე პასუხს იძლევა
+  await settle();
+  assert.strictEqual(r.root.status.textContent, T.failed);
+  await r.advance(10000);     // SDK მაინც ჩაიტვირთა — შედეგი ჩუმად გვაინტერესებდა
+  assert.strictEqual(r.docs().length, 1);
+  assert.strictEqual(r.root.done.hidden, false);
+});
+
+test('ხელახლა გახსნა აკრეფილ თარიღებს არ ცვლის; დამგეგმავის თარიღები კი მოქმედებს', async () => {
+  const saved = { start: ymd(9), end: ymd(12) };
+  const r = await start({ dialog: true, cars: TWO, saved: saved, write: 'lostAck', fields: { start: '', end: '' } });
+  r.tap('audi-q5', 'Audi Q5');
+  assert.strictEqual(r.root.fields.start, ymd(9), 'ცარიელ ფორმაში დამახსოვრებული ჯდება');
+  r.type('start', ymd(20));
+  r.type('end', ymd(22));
+  r.submit();
+  await settle();
+  assert.strictEqual(r.root.fail.hidden, false, 'პირველი გაგზავნა ჩავარდა');
+  r.close();
+  r.tap('audi-q5', 'Audi Q5');
+  assert.deepStrictEqual([r.root.fields.start, r.root.fields.end], [ymd(20), ymd(22)]);
+  r.submit();
+  await settle();
+  assert.strictEqual(r.docs().length, 1, 'ხელახალი გაგზავნა იგივე მოთხოვნაა');
+  // დამგეგმავი თავის თარიღებს გვაძლევს — ცხადი არჩევანია.
+  r.close();
+  r.tap('audi-q5', 'Audi Q5');
+  r.type('start', ymd(30));
+  r.type('end', ymd(31));
+  r.win.FH_BOOKING.open({ notes: 'x' });
+  assert.deepStrictEqual([r.root.fields.start, r.root.fields.end], [ymd(9), ymd(12)]);
+  // გვერდზე ახალი თარიღები აირჩიეს — ესეც ცხადი არჩევანია.
+  r.type('start', ymd(30));
+  r.type('end', ymd(31));
+  Object.assign(saved, { start: ymd(14), end: ymd(16) });
+  r.tap('audi-q5', 'Audi Q5');
+  assert.deepStrictEqual([r.root.fields.start, r.root.fields.end], [ymd(14), ymd(16)]);
+});
+
+test('ველის შეცდომა შესწორებისას ქრება, ჩავარდნა — სხვა მანქანაზე გადასვლისას', async () => {
+  const r = await start({ dialog: true, cars: TWO, sdk: 'blocked' });
+  r.tap('audi-q5', 'Audi Q5');
+  Object.assign(r.root.fields, { phone: '1', name: 'a', start: ymd(5), end: ymd(2) });
+  r.submit();
+  await settle();
+  assert.ok(r.root.errs.phone.textContent && r.root.errs.name.textContent && r.root.errs.end.textContent);
+  r.type('phone', '+995555123456');
+  assert.strictEqual(r.root.errs.phone.textContent, '');
+  assert.ok(r.root.errs.name.textContent, 'სხვა ველის შეცდომა რჩება');
+  r.type('start', ymd(1));
+  assert.strictEqual(r.root.errs.end.textContent, '', '„დაბრუნება ადრეა" დაწყების შეცვლამაც მოხსნა');
+  r.type('name', 'Nino');
+  r.submit();
+  await r.advance(1);
+  assert.strictEqual(r.root.fail.hidden, false);
+  r.close();
+  r.tap('audi-q5', 'Audi Q5');
+  assert.strictEqual(r.root.fail.hidden, false, 'იგივე მანქანა — შემდეგი ნაბიჯი ისევ ჩანს');
+  r.tap('toyota-prius', 'Toyota Prius');
+  assert.strictEqual(r.root.fail.hidden, true);
+  assert.strictEqual(r.root.wa.hidden, false);
+  assert.strictEqual(r.root.status.textContent, '');
+});
+
+test('დახურულ დიალოგში დადასტურებული მოთხოვნა ახალ გახსნას ფორმით ხვდება და დასტურსაც ამბობს', async () => {
+  for (const [slug, name] of [['audi-q5', 'Audi Q5'], ['toyota-prius', 'Toyota Prius']]) {
+    const r = await start({ dialog: true, cars: TWO, write: 'hang' });
+    r.tap('audi-q5', 'Audi Q5');
+    r.submit();
+    await r.advance(15000);
+    r.close();
+    r.ack();
+    await settle();
+    r.tap(slug, name);
+    assert.strictEqual(r.root.done.hidden, true);
+    assert.strictEqual(r.root.hidden, false);
+    assert.strictEqual(r.root.fields.car_slug, slug);
+    const txt = r.root.status.textContent;
+    assert.ok(txt.includes(T.success) && txt.includes('Audi Q5') && txt.includes(ymd(1)), txt);
+    r.close();
+    r.tap(slug, name);
+    assert.strictEqual(r.root.status.textContent, '', 'ერთხელ ითქმის');
+  }
+});
+
+test('რიგში მდგარი მოთხოვნის მერე ფორმა შეასწორეს: „თავად გაიგზავნება" აღარ წერია', async () => {
+  const r = await start({ write: 'hang' });
+  r.submit();
+  await r.advance(15000);
+  assert.strictEqual(r.root.status.textContent, T.queued);
+  r.type('phone', '+995599000111');
+  assert.strictEqual(r.root.status.textContent, T.failed, 'რიგში ძველი ნომერია — ახალი თავად არ გაიგზავნება');
+  assert.strictEqual(r.root.fail.hidden, false, 'WhatsApp და ზარი რჩება');
+});
+
+test('გაგზავნისას ხელახლა გახსნილ დიალოგში ფოკუსი შიგნით გადადის', async () => {
+  const r = await start({ dialog: true, cars: TWO, writeAfter: 4000 });
+  r.tap('audi-q5', 'Audi Q5');
+  r.submit();
+  await settle();
+  r.close();
+  r.tap('toyota-prius', 'Toyota Prius');
+  assert.strictEqual(r.dialog.closeBtn.focused, 1);
+});
+
+// ── დამალული მანქანა დიალოგით არ იჯავშნება ───────────────────────────────
+const OFF_TEXT = {
+  en: 'This car is currently unavailable.', ka: 'ეს მანქანა ამჟამად მიუწვდომელია.', ru: 'Этот автомобиль сейчас недоступен.',
+  he: 'הרכב הזה אינו זמין כרגע.', ar: 'هذه السيارة غير متاحة حاليًا.', fa: 'این خودرو در حال حاضر در دسترس نیست.',
+};
+const PRIUS_OFF = (over) => Object.assign({ p1: 75, retired: false, updatedAt: ago(HOUR) }, over);
+const HIDDEN = [
+  ['web, phoneLive გამორთული', { phoneLive: false }, PRIUS_OFF({ web: { retired: true, at: ago(50 * HOUR) } })],
+  ['ძველი ხელის დოკუმენტი', null, PRIUS_OFF({ retired: true, webAt: new Date().toISOString() })],
+  ['ტელეფონი, phoneLive ჩართული', { phoneLive: true }, PRIUS_OFF({ retired: true })],
+  ['ტელეფონი, phoneLive ჩართული, ძველი დოკუმენტი', { phoneLive: true }, PRIUS_OFF({ retired: true, updatedAt: ago(500 * HOUR) })],
+];
+const pick = (d) => ['carSlug', 'carName', 'dailyRateGel', 'rentalGel', 'depositGel', 'paymentDueGel', 'priceSource', 'days'].map(function (k) { return d[k]; });
+function assertDropped(r, lang) {
+  assert.strictEqual(r.root.off.hidden, false, 'შეტყობინება არ ჩანს');
+  assert.strictEqual(r.root.off.textContent, OFF_TEXT[lang || 'ka']);
+  assert.strictEqual(r.choice.hidden, true, 'არჩეული მანქანის ყუთი ჩანს');
+  assert.strictEqual(r.root.fields.car_slug, '');
+  assert.strictEqual(r.root.fields.requested_car, '');
+  assert.ok(!r.root.quote.textContent.includes('₾'), r.root.quote.textContent);
+  assert.ok(!r.root.wa.text.includes('Prius'), r.root.wa.text);
+}
+
+test('დამალული მანქანა: შეტყობინება, მანქანა მოხსნილია, ზოგადი მოთხოვნა იგზავნება', async () => {
+  const plain = await start({ dialog: true, cars: TWO });
+  plain.win.FH_BOOKING.open();
+  plain.submit();
+  await settle();
+  for (const [label, settings, fleet] of HIDDEN) {
+    for (const how of ['tap', 'api']) {
+      const r = await start({ dialog: true, cars: TWO, settings: settings, fleet: fleet, fleetSlug: 'toyota-prius', fields: { car_slug: '', requested_car: '' } });
+      const go = function () { if (how === 'tap') r.tap('toyota-prius', 'Toyota Prius'); else r.win.FH_BOOKING.open({ car: 'toyota-prius', notes: 'x' }); };
+      go();
+      await settle();
+      assertDropped(r);
+      r.close();
+      go();                       // მეორე გახსნა: პასუხი უკვე ვიცით
+      assertDropped(r);
+      r.submit();
+      await settle();
+      assert.strictEqual(r.docs().length, 1, label);
+      assert.deepStrictEqual(pick(r.docs()[0]), pick(plain.docs()[0]), label);
+      r.close();
+      r.tap('audi-q5', 'Audi Q5');
+      assert.strictEqual(r.root.off.hidden, true, 'სხვა მანქანაზე შეტყობინება ქრება');
+      assert.strictEqual(r.choice.hidden, false);
+    }
+  }
+});
+
+test('თარიღების გარეშეც: დამალული მანქანა გახსნისთანავე ჩანს', async () => {
+  const r = await start({ dialog: true, cars: TWO, settings: null, fleet: HIDDEN[0][2], fleetSlug: 'toyota-prius', fields: { start: '', end: '', car_slug: '', requested_car: '' } });
+  r.tap('toyota-prius', 'Toyota Prius');
+  await settle();
+  assertDropped(r);
+});
+
+test('დაუმალავი მანქანა და გამორთული ტელეფონის „retired" უცვლელია', async () => {
+  for (const [settings, fleet] of [
+    [{ phoneLive: false }, PRIUS_OFF({ retired: true })], [null, PRIUS_OFF({ retired: true })],
+    [{ phoneLive: true }, PRIUS_OFF()], [null, null],
+    [{ phoneLive: false }, PRIUS_OFF({ retired: true, web: { p1: 75, dep: 300, retired: false, at: ago(HOUR) } })],
+    [{ phoneLive: true }, PRIUS_OFF({ web: { retired: true, at: ago(9 * HOUR) } })],
+  ]) {
+    const r = await start({ dialog: true, cars: TWO, settings: settings, fleet: fleet, fleetSlug: 'toyota-prius', fields: { car_slug: '', requested_car: '' } });
+    r.tap('toyota-prius', 'Toyota Prius');
+    await settle();
+    const label = JSON.stringify([settings, fleet]);
+    assert.strictEqual(r.root.off.hidden, true, label);
+    assert.strictEqual(r.choice.hidden, false, label);
+    assert.ok(r.root.quote.textContent.includes('75 ₾'), label);
+    r.submit();
+    await settle();
+    assert.strictEqual(r.docs()[0].carSlug, 'toyota-prius', label);
+  }
+});
+
+test('დამალულობა გაგზავნის ლოდინისას გაირკვა: გაგზავნა ჩერდება; უკვე გადაცემული კი არ იცვლება', async () => {
+  const o = { dialog: true, cars: TWO, settings: null, fleet: HIDDEN[0][2], fleetSlug: 'toyota-prius', fields: { car_slug: '', requested_car: '' } };
+  const r = await start(Object.assign({ fetchAfter: 1000 }, o));
+  r.tap('toyota-prius', 'Toyota Prius');
+  r.submit();
+  await r.advance(1000);
+  assert.strictEqual(r.docs().length, 0);
+  assertDropped(r);
+  assert.strictEqual(r.root.status.textContent, T.recheck);
+  assert.strictEqual(r.root.button.disabled, false);
+  r.submit();
+  await settle();
+  assert.strictEqual(r.docs()[0].carSlug, 'any');
+  // პასუხი 3-წამიანი ლოდინის მერე მოვიდა: მოთხოვნა უკვე Firestore-სთანაა.
+  const late = await start(Object.assign({ fetchAfter: 4000, writeAfter: 3000 }, o));
+  late.tap('toyota-prius', 'Toyota Prius');
+  late.submit();
+  await late.advance(4500);
+  assert.strictEqual(late.root.fields.car_slug, 'toyota-prius');
+  assert.strictEqual(late.root.off.hidden, true);
+  await late.advance(3000);
+  assert.strictEqual(late.docs()[0].carSlug, 'toyota-prius');
+  assert.strictEqual(late.root.done.car.textContent, 'Toyota Prius');
+});
+
+test('„მიუწვდომელია" ექვსივე ენაზე ზუსტად ისეა, როგორც კატალოგში', async () => {
+  for (const l of LANGS) {
+    const r = await start({ lang: l, dialog: true, cars: TWO, settings: null, fleet: HIDDEN[0][2], fleetSlug: 'toyota-prius' });
+    r.tap('toyota-prius', 'Toyota Prius');
+    await settle();
+    assertDropped(r, l);
+  }
+});
+
+// ── ამოცანა 8: პატრონის ხელი ცალკე `web` ფენაშია, ტელეფონი მას ვერ გადაწერს ──
+const WEB = (at, over) => Object.assign({ p1: 130, p7: 120, p30: 110, dep: 600, by: 'owner@x.ge' }, at ? { at: at } : {}, over || {});
+/// What one visitor sees and what the booking then stores.
+async function quoted(settings, fleet) {
+  const r = await start({ settings: settings, fleet: fleet });
+  const text = r.root.quote.textContent;
+  r.submit();
+  await settle();
+  const d = r.docs()[0];
+  assert.ok(text.includes(d.dailyRateGel + ' ₾'), text);
+  return [d.dailyRateGel, d.depositGel, d.priceSource];
+}
+const OFF = { phoneLive: false }, ON = { phoneLive: true };
+const BUILT = [100, 500, 'built'], MANUAL = [130, 600, 'live'], PHONE = [150, 700, 'live'];
+
+test('web + phoneLive გამორთული: ხელის ფასი რჩება, თუნდაც ტელეფონს მერე გამოექვეყნებინა', async () => {
+  for (const settings of [OFF, null]) {
+    assert.deepStrictEqual(await quoted(settings, Object.assign(LIVE_FLEET(), { web: WEB(ago(900 * HOUR)) })), MANUAL);
+  }
+});
+
+test('web + phoneLive ჩართული: ტელეფონი უფრო ახალია — მისი ფასი, 72 საათის წესით', async () => {
+  assert.deepStrictEqual(await quoted(ON, Object.assign(LIVE_FLEET(), { web: WEB(ago(5 * HOUR)) })), PHONE);
+  assert.deepStrictEqual(await quoted(ON, Object.assign(LIVE_FLEET(), { updatedAt: ago(73 * HOUR), web: WEB(ago(80 * HOUR)) })), BUILT);
+});
+
+test('web + phoneLive ჩართული: ხელი ტელეფონზე ახალია (ან იმავე წამისაა) — ხელის ფასი', async () => {
+  assert.deepStrictEqual(await quoted(ON, Object.assign(LIVE_FLEET(), { updatedAt: ago(200 * HOUR), web: WEB(ago(100 * HOUR)) })), MANUAL);
+  const same = ago(100 * HOUR);
+  assert.deepStrictEqual(await quoted(ON, Object.assign(LIVE_FLEET(), { updatedAt: same, web: WEB(same) })), MANUAL);
+});
+
+test('მხოლოდ web ფენა (პანელში შექმნილი მანქანა) ორივე მდგომარეობაში ხელისაა', async () => {
+  for (const settings of [OFF, ON]) assert.deepStrictEqual(await quoted(settings, { web: WEB(ago(900 * HOUR)) }), MANUAL);
+});
+
+test('web `at`-ის გარეშე ფენა არ არის', async () => {
+  for (const web of [WEB(null), WEB('not a date')]) {
+    assert.deepStrictEqual(await quoted(OFF, Object.assign(LIVE_FLEET(), { web: web })), BUILT);
+    assert.deepStrictEqual(await quoted(ON, Object.assign(LIVE_FLEET(), { web: web })), PHONE);
+  }
+});
+
+test('ძველი ხელის დოკუმენტი (webAt, web ფენის გარეშე) ისევ მოქმედებს', async () => {
+  const at = ago(900 * HOUR);
+  for (const settings of [OFF, ON]) {
+    assert.deepStrictEqual(await quoted(settings, Object.assign({}, HOURLESS, { webAt: at, updatedAt: at })), PHONE);
+  }
+});
+
+test('web.retired: დამალული მანქანის ხელის ფასი არ გამოიყენება, არც ტელეფონისა', async () => {
+  // დამალული მანქანა მოთხოვნიდან იხსნება — ჩაშენებული ფასიც აღარ ითქმის.
+  const r = await start({ settings: OFF, fleet: Object.assign(LIVE_FLEET(), { web: WEB(ago(5 * HOUR), { retired: true }) }) });
+  assert.ok(!r.root.quote.textContent.includes('₾'), r.root.quote.textContent);
+  r.submit();
+  await settle();
+  assert.deepStrictEqual([r.docs()[0].carSlug, r.docs()[0].dailyRateGel, r.docs()[0].priceSource], ['any', 0, 'none']);
+});
+
+test('ნდობის ფუნქციები სხვა სკრიპტებთან შესადარებლად ხილულია: layered, manual, fresh', async () => {
+  const B = (await start()).win.FH_BOOKING, at = ago(9 * HOUR), H72 = 72 * HOUR;
+  const doc = Object.assign(LIVE_FLEET(), { slug: 'audi-q5', web: WEB(at) });
+  const off = B.layered(doc, OFF);
+  assert.strictEqual(off.p1, 130);
+  assert.strictEqual(off.slug, 'audi-q5');
+  assert.strictEqual(off.webAt, at);
+  assert.strictEqual(off.updatedAt, at);
+  assert.strictEqual(off.name, undefined, 'ტელეფონის ველი ხელის ფენაში არ ერევა');
+  assert.ok(!('web' in off) && !('at' in off) && !('by' in off));
+  assert.strictEqual(B.manual(off), true);
+  assert.strictEqual(B.fresh(off, H72, OFF), true);
+  const on = B.layered(doc, ON);
+  assert.ok(on.p1 === 150 && !('web' in on));
+  assert.ok(!B.manual(on) && B.fresh(on, H72, ON) && !B.fresh(on, H72, OFF));
+  assert.strictEqual(doc.web.p1, 130, 'დოკუმენტი არ იცვლება');
+  assert.strictEqual(B.fresh(B.layered(Object.assign({}, doc, { web: WEB(at, { retired: true }) }), OFF), H72, OFF), false, 'retired — როგორც catalogue.js-ში');
+  const plain = LIVE_FLEET();
+  assert.strictEqual(B.layered(plain, ON), plain);
+  assert.strictEqual(B.layered(null, ON), null);
+});
+
+// ── auth.js: „ჩემი ავტომობილები" და საჯარო სახელი ───────────────────────
+const AUTH = fs.readFileSync(__dirname + '/../static/auth.js', 'utf8').replace(/\bimport\(SDK \+/g, '__sdk(');
+/// Runs the real auth.js signed in as `user`, on an account page that has one
+/// rental, and returns the documents it writes and the HTML of the list.
+async function account(user, booking) {
+  const added = [], boxes = [];
+  const checked = { value: '5' }, status = {}, send = {}, area = { value: 'good' };
+  const review = { dataset: { reviewBooking: 'b1' }, querySelector(s) {
+    return s === 'input:checked' ? checked : (s === '[role="status"]' ? status : (s === 'button' ? send : area)); } };
+  function el() {
+    const e = { innerHTML: '', style: {}, dataset: {}, classList: { add() {}, remove() {} }, setAttribute() {}, addEventListener() {},
+      appendChild() {}, insertBefore() {}, remove() {},
+      querySelector(s) { return /^\.acc/.test(s) ? null : el(); },
+      querySelectorAll(s) { return s === '.car-review' && /car-review/.test(e.innerHTML) ? [review] : []; } };
+    return e;
+  }
+  const page = el();
+  const snap = (rows) => ({ forEach(cb) { rows.forEach(function (d) { cb({ id: d.id, data() { return d; } }); }); } });
+  const D = {
+    getFirestore() { return {}; }, collection(_d, n) { return n; }, where() {}, query(c) { return c; }, doc() { return {}; },
+    serverTimestamp() { return 'TS'; }, getDoc() { return Promise.resolve({ exists() { return false; }, data() { return {}; } }); },
+    getDocs(c) { return Promise.resolve(snap(c === 'bookings' ? [Object.assign({ id: 'b1' }, booking)] : [])); },
+    addDoc(c, d) { added.push({ col: c, data: d }); return Promise.resolve({ id: 'x' }); },
+  };
+  const A = { getAuth() { return { currentUser: user }; }, setPersistence() { return Promise.resolve(); },
+    getRedirectResult() { return Promise.resolve(null); }, onAuthStateChanged(_a, cb) { cb(user); return function () {}; } };
+  const sb = {
+    __sdk(f) { return Promise.resolve(/auth/.test(f) ? A : (/firestore/.test(f) ? D : { initializeApp() { return {}; } })); },
+    document: { readyState: 'complete', documentElement: { lang: 'en' }, body: el(), addEventListener() {}, dispatchEvent() {},
+      getElementById(id) { return id === 'account' ? page : el(); }, querySelector() { return null; }, querySelectorAll() { return []; },
+      createElement() { const b = el(); boxes.push(b); return b; } },
+    location: { href: 'https://rentup.ge/account/', hostname: 'rentup.ge', search: '', origin: 'https://rentup.ge', pathname: '/account/' },
+    localStorage: { getItem() { return null; }, setItem() {} }, navigator: { userAgent: '' }, URLSearchParams: URLSearchParams,
+    CustomEvent: function (t) { this.type = t; }, setTimeout: function () { return 0; }, clearTimeout() {}, alert() {},
+    console: { warn() {}, log: console.log, error: console.error },
+  };
+  sb.window = { FH_CFG: { apiKey: 'k', projectId: 'p', t: {}, booking: { extension_enabled: false, extension_min_days: 1, extension_max_days: 2,
+    extension_rules: [{ extra_days: 1, discount_percent: 50 }] } }, addEventListener() {}, location: sb.location };
+  vm.createContext(sb);
+  vm.runInContext(AUTH, sb);
+  await settle();
+  const list = boxes.map(function (b) { return b.innerHTML; }).find(function (h) { return /booking-card/.test(h); });
+  assert.ok(list, 'ჯავშნების სია არ დაიხატა');
+  await sb.window.FH.saveTrip({ title: 'T', stops: [] });
+  if (review.onsubmit) { review.onsubmit({ preventDefault() {} }); await settle(); }
+  return { html: list, added: added };
+}
+const RENTAL = { carSlug: 'audi-q5', carName: 'Audi Q5', start: '2026-01-02', end: '2026-01-05', days: 3, status: 'confirmed', paymentDueGel: 800 };
+
+test('საჯარო დოკუმენტებში ელფოსტა სახელად არ იწერება', async () => {
+  for (const [user, name] of [[{ uid: 'u1', email: 'nino@mail.ge' }, ''], [{ uid: 'u1', email: 'nino@mail.ge', displayName: 'nino@mail.ge' }, ''],
+    [{ uid: 'u1', email: 'nino@mail.ge', displayName: 'Nino' }, 'Nino']]) {
+    const r = await account(user, Object.assign({ paymentStatus: 'required' }, RENTAL));
+    const trip = r.added.find(function (a) { return a.col === 'trips'; }), rev = r.added.find(function (a) { return a.col === 'reviews'; });
+    assert.ok(trip && rev, JSON.stringify(r.added));
+    assert.strictEqual(trip.data.ownerName, name);
+    assert.strictEqual(rev.data.authorName, name);
+    assert.ok(!/nino@|mail\.ge/.test(JSON.stringify(r.added)), JSON.stringify(r.added));
+  }
+});
+
+test('ჩემი ავტომობილები: „required" გადახდის წარწერას არ აჩვენებს, სხვა მნიშვნელობა — კი', async () => {
+  const u = { uid: 'u1', email: 'a@b.ge', displayName: 'Nino' };
+  const req = await account(u, Object.assign({ paymentStatus: 'required' }, RENTAL));
+  assert.ok(!/Payment required/.test(req.html), req.html);
+  assert.ok(!/data-extend|booking-ext/.test(req.html), 'გაგრძელების ღილაკი აღარ უნდა იყოს');
+  const paid = await account(u, Object.assign({ paymentStatus: 'paid' }, RENTAL));
+  assert.ok(/<span>Paid<\/span>/.test(paid.html), paid.html);
+  assert.ok(/<span>800 GEL<\/span>/.test(paid.html));
+  const least = Object.assign({ paymentStatus: 'required' }, RENTAL);
+  delete least.paymentDueGel;
+  assert.ok(!/GEL/.test((await account(u, least)).html), 'თანხა უცნობია — „0 GEL" არ იწერება');
+  assert.ok(!req.added.concat(paid.added).some(function (a) { return a.col === 'extensionRequests'; }));
 });
 
 (async function () {
