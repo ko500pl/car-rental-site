@@ -1,23 +1,33 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // ნებისმიერი სურათი SVG-ის გარდა: SVG ფოტო კი არა, კოდის შემცველი ფაილია.
+    // დანარჩენი ტიპები შეგნებულად ღიაა — საიტის ფორმები ნებისმიერ სურათს იღებს
+    // (accept="image/*") და უარი შეფასების მთელ გაგზავნას ჩააგდებდა.
+    function photo() {
+      return request.resource.contentType.matches('image/.*')
+        && !request.resource.contentType.lower().matches('image/svg.*');
+    }
     match /avatars/{uid}/{fileName} {
       allow read: if true;
       allow write: if request.auth != null && request.auth.uid == uid
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
     match /community/{uid}/{fileName} {
       allow read: if true;
       allow write: if request.auth != null && request.auth.uid == uid
         && request.resource.size < 8 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && photo();
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
     match /memories/{uid}/{tripId}/{fileName} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if request.auth != null && request.auth.uid == uid
         && request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && photo();
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
   }
 }
