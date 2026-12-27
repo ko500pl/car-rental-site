@@ -1453,9 +1453,14 @@ def inquiry_widget(lang, context=""):
         "ka": ("დაჯავშნეთ ავტომობილი", "არჩეული ავტომობილი", "დაწყება", "დაბრუნება", "სახელი", "ტელეფონი / WhatsApp", "შენიშვნა (არასავალდებულო)", "WhatsApp", "მოთხოვნის გაგზავნა", "ხელმისაწვდომობას სწრაფად გადავამოწმებთ და დაგიკავშირდებით.", "დახურვა", "ელფოსტა (არასავალდებულო)", "აღების ადგილი (არასავალდებულო)", "დაბრუნების ადგილი (არასავალდებულო)", "მძღოლით მჭირდება"),
         "en": ("Book a car", "Selected car", "Start date", "Return date", "Name", "Phone / WhatsApp", "Notes (optional)", "WhatsApp", "Send request", "We’ll quickly confirm availability and contact you.", "Close", "Email (optional)", "Pickup location (optional)", "Return location (optional)", "I need a driver"),
         "ru": ("Забронировать автомобиль", "Выбранный автомобиль", "Дата начала", "Дата возврата", "Имя", "Телефон / WhatsApp", "Комментарий (необязательно)", "WhatsApp", "Отправить запрос", "Мы быстро проверим наличие и свяжемся с вами.", "Закрыть", "Эл. почта (необязательно)", "Место получения (необязательно)", "Место возврата (необязательно)", "Нужен водитель"),
-        "fa": ("رزرو خودرو", "خودروی انتخابی", "تاریخ شروع", "تاریخ بازگشت", "نام", "تلفن / واتس‌اپ", "یادداشت (اختیاری)", "واتس‌اپ", "ارسال درخواست", "موجودی را سریع بررسی کرده و با شما تماس می‌گیریم.", "بستن", "ایمیل (اختیاری)", "محل تحویل (اختیاری)", "محل بازگرداندن (اختیاری)", "راننده لازم دارم"),
+        "fa": ("رزرو خودرو", "خودروی انتخابی", "تاریخ شروع", "تاریخ بازگشت", "نام", "تلفن / واتساپ", "یادداشت (اختیاری)", "واتساپ", "ارسال درخواست", "موجودی را سریع بررسی کرده و با شما تماس می‌گیریم.", "بستن", "ایمیل (اختیاری)", "محل تحویل (اختیاری)", "محل بازگرداندن (اختیاری)", "راننده لازم دارم"),
         "he": ("הזמנת רכב", "הרכב שנבחר", "תאריך התחלה", "תאריך החזרה", "שם", "טלפון / WhatsApp", "הערות (לא חובה)", "WhatsApp", "שליחת בקשה", "נבדוק זמינות במהירות וניצור קשר.", "סגירה", "אימייל (לא חובה)", "מקום איסוף (לא חובה)", "מקום החזרה (לא חובה)", "אני צריך נהג"),
         "ar": ("حجز سيارة", "السيارة المختارة", "تاريخ البدء", "تاريخ الإرجاع", "الاسم", "الهاتف / واتساب", "ملاحظات (اختياري)", "واتساب", "إرسال الطلب", "سنتحقق من التوفر سريعًا ونتواصل معك.", "إغلاق", "البريد الإلكتروني (اختياري)", "مكان الاستلام (اختياري)", "مكان الإرجاع (اختياري)", "أحتاج سائقًا")
+    }[lang]
+    # ნომრის ნიმუში ქვეყნის კოდით: კოდის გარეშე უცხოელს ვერ დავურეკავთ.
+    phone_hint = {
+        "ka": "+995 5XX XX XX XX", "en": "+44 7XXX XXXXXX", "ru": "+7 9XX XXX XX XX",
+        "he": "+972 5X XXX XXXX", "ar": "+971 5X XXX XXXX", "fa": "+98 9XX XXX XXXX",
     }[lang]
     # ლოგო ისე იწყობა, როგორც ჰედერში (header_html): სურათი ან სარეზერვო ნიშანი.
     logo_img = DESIGN.get("logo_image")
@@ -1477,7 +1482,7 @@ def inquiry_widget(lang, context=""):
 <h2 id="booking-title-{lang}">{E(tx[0])}</h2><p class="booking-lead">{E(tx[9])}</p><div class="booking-choice" data-booking-choice hidden><small>{E(tx[1])}</small><strong></strong></div><p class="booking-off" data-car-off role="status" hidden></p>
 <div class="inquiry-grid">{field("start", tx[2], 'type="date" required')}{field("end", tx[3], 'type="date" required')}
 <p class="inquiry-quote" data-quote aria-live="polite"></p>
-{field("name", tx[4], 'required autocomplete="name" maxlength="120"')}{field("phone", tx[5], 'type="tel" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32"')}{field("email", tx[11], 'type="email" inputmode="email" autocomplete="email" dir="ltr" maxlength="160"')}{field("pickup", tx[12], 'autocomplete="off" maxlength="160"')}{field("dropoff", tx[13], 'autocomplete="off" maxlength="160"')}<label class="inquiry-notes inquiry-driver"><input type="checkbox" name="with_driver" value="1"> {E(tx[14])}</label><div class="inquiry-field inquiry-notes"><label>{E(tx[6])}<textarea name="notes" rows="2" maxlength="2000" aria-describedby="bk-err-notes"></textarea></label><span class="inquiry-err" id="bk-err-notes" data-err="notes"></span></div></div>
+{field("name", tx[4], 'required autocomplete="name" maxlength="120"')}{field("phone", tx[5], 'type="tel" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32" placeholder="' + phone_hint + '"')}{field("email", tx[11], 'type="email" inputmode="email" autocomplete="email" dir="ltr" maxlength="160"')}{field("pickup", tx[12], 'autocomplete="off" maxlength="160"')}{field("dropoff", tx[13], 'autocomplete="off" maxlength="160"')}<label class="inquiry-notes inquiry-driver"><input type="checkbox" name="with_driver" value="1"> {E(tx[14])}</label><div class="inquiry-field inquiry-notes"><label>{E(tx[6])}<textarea name="notes" rows="2" maxlength="2000" aria-describedby="bk-err-notes"></textarea></label><span class="inquiry-err" id="bk-err-notes" data-err="notes"></span></div></div>
 <div class="inquiry-foot"><p class="inquiry-status" role="status" aria-live="polite"></p>
 <div class="inquiry-fail" data-inquiry-fail hidden><a class="btn wa" data-fail-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a><a class="btn ghost" href="tel:{E(SITE["phone_e164"])}"><bdi dir="ltr">{E(SITE["phone"])}</bdi></a></div>
 <div class="inquiry-actions"><button class="btn" type="submit">{E(tx[8])}</button><a class="btn ghost" data-inquiry-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a></div></div></form>
@@ -1515,7 +1520,7 @@ def render_static_page(lang, page):
             "ka": "მოგვწერეთ ან დაგვირეკეთ ავტომობილის მოთხოვნისთვის. მიუთითეთ თარიღები, აღების ადგილი და სასურველი ავტომობილი.",
             "en": "Send a rental request or contact us by phone or WhatsApp. Include your dates, pickup point and preferred vehicle.",
             "ru": "Отправьте запрос на аренду или свяжитесь с нами по телефону или WhatsApp. Укажите даты, место получения и автомобиль.",
-            "fa": "درخواست اجاره ارسال کنید یا از طریق تلفن و واتس‌اپ تماس بگیرید. تاریخ، محل تحویل و خودروی موردنظر را ذکر کنید.",
+            "fa": "درخواست اجاره ارسال کنید یا از طریق تلفن و واتساپ تماس بگیرید. تاریخ، محل تحویل و خودروی موردنظر را ذکر کنید.",
             "he": "שלחו בקשת השכרה או צרו קשר בטלפון או ב-WhatsApp. ציינו תאריכים, מקום איסוף ורכב מועדף.",
             "ar": "أرسل طلب تأجير أو تواصل معنا عبر الهاتف أو واتساب، مع ذكر التواريخ ومكان الاستلام والسيارة المفضلة."
         }
@@ -1674,7 +1679,7 @@ def render_static_page(lang, page):
             "ka": ("დაგვიკავშირდით", "ტელეფონი", "მობილური / WhatsApp", "ელფოსტა", "მისამართი", "სამუშაო საათები", "ჯავშნის მოთხოვნისთვის მოგვწერეთ თარიღები, აღების ადგილი და სასურველი ავტომობილი."),
             "en": ("Contact us", "Phone", "Mobile / WhatsApp", "Email", "Address", "Working hours", "For a rental request, send us your dates, pickup point and preferred vehicle."),
             "ru": ("Свяжитесь с нами", "Телефон", "Мобильный / WhatsApp", "Эл. почта", "Адрес", "Часы работы", "Для запроса аренды укажите даты, место получения и желаемый автомобиль."),
-            "fa": ("تماس با ما", "تلفن", "موبایل / واتس‌اپ", "ایمیل", "نشانی", "ساعات کاری", "برای درخواست اجاره، تاریخ‌ها، محل تحویل و خودروی موردنظر را ارسال کنید."),
+            "fa": ("تماس با ما", "تلفن", "موبایل / واتساپ", "ایمیل", "نشانی", "ساعات کاری", "برای درخواست اجاره، تاریخ‌ها، محل تحویل و خودروی موردنظر را ارسال کنید."),
             "he": ("צרו קשר", "טלפון", "נייד / WhatsApp", "דוא״ל", "כתובת", "שעות פעילות", "לבקשת השכרה שלחו תאריכים, מקום איסוף ורכב מועדף."),
             "ar": ("اتصل بنا", "الهاتف", "الجوال / واتساب", "البريد الإلكتروني", "العنوان", "ساعات العمل", "لطلب التأجير أرسل التواريخ ومكان الاستلام والسيارة المفضلة.")
         }[lang]
@@ -6384,6 +6389,7 @@ ADMIN_BOOKINGS_CSS = """
 .status-confirmed .badge{background:#14532d;color:#bbf7d0}
 .status-cancelled .badge{background:#3f1d1d;color:#fecaca}
 .bk-phone{font-size:17px;color:#fff}
+.bk-nocode{color:#fde68a;font-size:13px;line-height:1.45}
 .bk-contact,.bk-actions{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
 .bk-row{display:grid;grid-template-columns:104px 1fr;gap:8px;font-size:14px;padding:5px 0;border-top:1px solid #16263a}
 .bk-row span{color:#a9bccd}
@@ -6571,6 +6577,21 @@ def write_service_worker(out):
     return build_id
 
 
+def redirect_stub(lang, target, canonical):
+    """გადამისამართების გვერდი: რეკლამის პარამეტრები და # არ იკარგება.
+
+    `target`-ის საკუთარი # (მაგ. /map/#planner) მხოლოდ მაშინ მოქმედებს, როცა
+    მისამართს თავისი არ მოჰყვა."""
+    path, _, anchor = target.partition("#")
+    hash_js = f"(location.hash||{J('#' + anchor)})" if anchor else "location.hash"
+    return (f'<!doctype html><html lang="{lang}" dir="{LANG_DIR[lang]}">'
+            f'<meta charset="utf-8"><meta name="robots" content="noindex">'
+            f'<link rel="canonical" href="{canonical}">'
+            # refresh პარამეტრებს ვერ ატარებს, ამიტომ მხოლოდ JS-ის გარეშე მუშაობს
+            f'<noscript><meta http-equiv="refresh" content="0;url={target}"></noscript>'
+            f'<script>location.replace({J(path)}+location.search+{hash_js})</script></html>')
+
+
 def _legacy_en_redirects(out):
     """The previous site served English under /en/. Bing still lists
     /en/about, /en/fleet and friends, and every one of them now 404s — so
@@ -6592,12 +6613,7 @@ def _legacy_en_redirects(out):
             continue
         path = "/" if rel == "." else "/" + rel.replace(os.sep, "/") + "/"
         target = SITE_URL + path
-        stub = (f'<!doctype html><html lang="{ROOT_LANG}" dir="{LANG_DIR[ROOT_LANG]}">'
-                f'<meta charset="utf-8"><meta name="robots" content="noindex">'
-                f'<link rel="canonical" href="{target}">'
-                # refresh პარამეტრებს ვერ ატარებს, ამიტომ მხოლოდ JS-ის გარეშე მუშაობს
-                f'<noscript><meta http-equiv="refresh" content="0;url={path}"></noscript>'
-                f'<script>location.replace({J(path)}+location.search+location.hash)</script></html>')
+        stub = redirect_stub(ROOT_LANG, path, target)
         dest = os.path.join(out, "en", "" if rel == "." else rel, "index.html")
         write(dest, stub)
         made += 1
@@ -6703,11 +6719,7 @@ def main():
             elif page == "planner":
                 target = page_url(lang, "map", False) + "#planner"
                 write(os.path.join(out, rel, "index.html"),
-                      f'<!doctype html><html lang="{lang}" dir="{LANG_DIR[lang]}">'
-                      f'<meta charset="utf-8"><meta name="robots" content="noindex">'
-                      f'<link rel="canonical" href="{page_url(lang, "map")}">'
-                      f'<meta http-equiv="refresh" content="0;url={target}">'
-                      f'<script>location.replace({J(target)})</script></html>')
+                      redirect_stub(lang, target, page_url(lang, "map")))
             else:
                 write(os.path.join(out, rel, "index.html"), render_static_page(lang, page))
             n += 1
@@ -6790,11 +6802,7 @@ def main():
         pricing_rel = lang_root(lang).lstrip("/") + PAGE_SLUG["pricing"]
         fleet_target = page_url(lang, "fleet", False)
         write(os.path.join(out, pricing_rel, "index.html"),
-              f'<!doctype html><html lang="{lang}" dir="{LANG_DIR[lang]}">'
-              f'<meta charset="utf-8"><meta name="robots" content="noindex">'
-              f'<link rel="canonical" href="{page_url(lang, "fleet")}">'
-              f'<meta http-equiv="refresh" content="0;url={fleet_target}">'
-              f'<script>location.replace({J(fleet_target)})</script></html>')
+              redirect_stub(lang, fleet_target, page_url(lang, "fleet")))
         for key, r in REGIONS.items():
             write(os.path.join(out, region_url(lang, key, False).lstrip("/"), "index.html"),
                   render_region(lang, key, r))

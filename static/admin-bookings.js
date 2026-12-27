@@ -62,10 +62,14 @@
   }
   /* WhatsApp-ს საერთაშორისო ნომერი სჭირდება. ვიცით მხოლოდ ორი რამ: „+"/„00"-ით
      დაწყებული ნომერი უკვე საერთაშორისოა, და 5-ით დაწყებული 9 ციფრი ქართული
-     მობილურია. დანარჩენს ქვეყნის კოდს არ ვუგონებთ — ბმულს უბრალოდ არ ვაჩვენებთ. */
-  function waHref(phone) {
+     მობილურია — მაგრამ მხოლოდ ქართულ გვერდზე: ისრაელის, ემირატებისა და საუდის
+     მობილურიც 5-ით იწყება და 9 ციფრია, ამიტომ სხვა ენაზე 995-ის მიწერა უცხო
+     ადამიანს მისწერდა. დანარჩენს კოდს არ ვუგონებთ — ბმულის ნაცვლად შენიშვნაა. */
+  function hasCode(phone) { return /^(\+|00)/.test(digits(phone)); }
+  function georgian(lang) { return !lang || lang === 'ka'; }
+  function waHref(phone, lang) {
     var d = digits(phone);
-    if (!d) return '';
+    if (!d || (!hasCode(phone) && !georgian(lang))) return '';
     if (d.charAt(0) === '+') d = d.slice(1);
     else if (d.indexOf('00') === 0) d = d.slice(2);
     else if (/^5\d{8}$/.test(d)) d = '995' + d;
@@ -112,7 +116,8 @@
       name: String(d.name || ''),
       phone: String(d.phone || ''),
       tel: telHref(d.phone),
-      wa: waHref(d.phone),
+      wa: waHref(d.phone, d.lang),
+      noCode: !georgian(d.lang) && !!telHref(d.phone) && !hasCode(d.phone),
       email: String(d.email || ''),
       pickup: String(d.pickup || ''),
       dropoff: String(d.dropoff || ''),
@@ -123,6 +128,13 @@
       pageUrl: /^https?:\/\//.test(String(d.pageUrl || '')) ? String(d.pageUrl) : '',
       plate: String(d.assignedPlate || '')
     };
+  }
+
+  /* ნომერი ბარათზე. სპარსული/არაბული ციფრებით აკრეფილი ლათინურადაც ჩანს. */
+  function phoneHtml(v) {
+    return '<p class="bk-phone" dir="ltr">' + esc(v.phone) +
+      (v.tel && v.tel.slice(4) !== v.phone.replace(/[^0-9+]/g, '') ? ' <small>(' + esc(v.tel.slice(4)) + ')</small>' : '') + '</p>' +
+      (v.noCode ? '<p class="bk-nocode">ქვეყნის კოდი აკლია — კლიენტს WhatsApp-ზე ნომრით ვერ მოძებნით, დაურეკეთ ან სთხოვეთ კოდი</p>' : '');
   }
 
   function counts(list) {
@@ -153,7 +165,7 @@
   }
 
   window.FH_BOOKINGS_ADMIN_API = {
-    digits: digits, telHref: telHref, waHref: waHref, view: view, counts: counts, sorted: sorted, tracker: tracker
+    digits: digits, telHref: telHref, waHref: waHref, view: view, phoneHtml: phoneHtml, counts: counts, sorted: sorted, tracker: tracker
   };
 
   /* ── UI (მხოლოდ გვერდზე) ──────────────────────────────────────────── */
@@ -306,9 +318,7 @@
         '<header><span class="badge">' + esc(v.statusLabel) + '</span>' +
         '<time>' + esc(v.createdText) + '</time></header>' +
         '<h2>' + esc(v.name || 'უსახელო') + '</h2>' +
-        '<p class="bk-phone" dir="ltr">' + esc(v.phone) +
-        /* სპარსული/არაბული ციფრებით აკრეფილი ნომერი ლათინურადაც ჩანს. */
-        (v.tel && v.tel.slice(4) !== v.phone.replace(/[^0-9+]/g, '') ? ' <small>(' + esc(v.tel.slice(4)) + ')</small>' : '') + '</p>' +
+        phoneHtml(v) +
         '<div class="bk-contact">' + contact + '</div>' +
         line('მანქანა', v.car) +
         line('თარიღები', v.dates) +

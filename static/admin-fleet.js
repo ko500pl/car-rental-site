@@ -274,7 +274,13 @@
        თავის ფასის შენახვას არ უნდა უკრძალავდეს. */
     var changed = {};
     changedKeys(form, row).forEach(function (k) { changed[k] = 1; });
-    function number(k) { return changed[k] || row[k] === null || row[k] === undefined || row[k] === '' ? parseNumber(form[k]) : Number(row[k]); }
+    function number(k) {
+      if (changed[k] || row[k] === null || row[k] === undefined || row[k] === '') return parseNumber(form[k]);
+      var v = Number(row[k]);
+      if (isFinite(v)) return v;
+      /* „5+" რიცხვი არ არის, მაგრამ შენახულია — ისე რჩება. NaN არასოდეს იწერება. */
+      return typeof row[k] === 'number' ? null : row[k];
+    }
     var RANGE = MIN_PRICE + '–' + MAX_PRICE + ' ₾';
     var p1 = number('p1');
     if (!(p1 >= MIN_PRICE && p1 <= MAX_PRICE)) return fail('p1', 'ჩაწერეთ ფასი 1–6 დღეზე: ' + RANGE + '.');

@@ -1483,6 +1483,42 @@ test('რიგში მდგარი მოთხოვნის მერ�
   assert.strictEqual(r.root.fail.hidden, false, 'WhatsApp და ზარი რჩება');
 });
 
+test('რიგში მდგარი მოთხოვნის მანქანა დამალული აღმოჩნდა: „თავად გაიგზავნება" აღარ წერია', async () => {
+  const r = await start({ write: 'hang', dialog: true, cars: TWO, settings: null, fleet: HIDDEN[0][2], fleetSlug: 'toyota-prius',
+    fetchAfter: 16000, fields: { car_slug: '', requested_car: '' } });
+  r.tap('toyota-prius', 'Toyota Prius');
+  r.submit();
+  await r.advance(15500);
+  assert.strictEqual(r.root.status.textContent, T.queued);
+  await r.advance(1000);
+  assert.strictEqual(r.root.fields.car_slug, '', 'მანქანა მოიხსნა');
+  assert.strictEqual(r.root.status.textContent, T.failed, 'ფორმაში უკვე სხვა მოთხოვნაა — ის თავად არ გაიგზავნება');
+  assert.strictEqual(r.root.fail.hidden, false, 'WhatsApp და ზარი რჩება');
+});
+
+test('analytics-ის შეცდომა წარმატების პანელს ვერ აჩერებს', async () => {
+  for (const broken of ['track', 'bookingParams']) {
+    const r = await start({});
+    r.win.RentUpAnalytics[broken] = function () { throw new Error('analytics'); };
+    r.submit();
+    await settle();
+    assert.strictEqual(r.docs().length, 1, broken);
+    assert.strictEqual(r.root.done.hidden, false, broken + ': პანელი უნდა ჩანდეს');
+    assert.strictEqual(r.root.hidden, true, broken);
+    assert.strictEqual(r.root.status.textContent, T.success, broken);
+    assert.strictEqual(r.root.fail.hidden, true, broken);
+  }
+  // პანელი ჯერ, analytics მერე — მაგრამ მოთხოვნის მონაცემებით და არა დაცარიელებული ფორმისა.
+  const ok = await start({});
+  let shownFirst = null;
+  const track = ok.win.RentUpAnalytics.track;
+  ok.win.RentUpAnalytics.track = function (n, p) { if (n === 'booking_request') shownFirst = !ok.root.done.hidden; return track(n, p); };
+  ok.submit();
+  await settle();
+  assert.strictEqual(shownFirst, true);
+  assert.strictEqual(JSON.stringify(ok.named('booking_request').map((e) => e.params)), JSON.stringify([{ car_id: 'audi-q5' }]));
+});
+
 test('გაგზავნისას ხელახლა გახსნილ დიალოგში ფოკუსი შიგნით გადადის', async () => {
   const r = await start({ dialog: true, cars: TWO, writeAfter: 4000 });
   r.tap('audi-q5', 'Audi Q5');

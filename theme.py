@@ -577,6 +577,7 @@ html,body{{overflow-x:hidden;max-width:100%}}
    of a 320px screen. */
 .act-bar{{position:fixed;inset-inline:0;bottom:0;z-index:60;display:none;gap:8px;
   padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+  background:var(--bg-2);  /* Safari < 16.2: no color-mix() */
   background:color-mix(in srgb,var(--bg-2) 94%,transparent);
   backdrop-filter:saturate(140%) blur(10px);
   border-top:1px solid var(--line);box-shadow:0 -6px 22px rgba(14,35,51,.08)}}

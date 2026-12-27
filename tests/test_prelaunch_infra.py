@@ -5,6 +5,7 @@ need (and never touches) a dist/ directory."""
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import re
@@ -198,6 +199,40 @@ class PublishedFilesTests(unittest.TestCase):
                 refresh = [ns for t, a, ns in _Tags(stub).tags
                            if t == "meta" and dict(a).get("http-equiv") == "refresh"]
                 self.assertEqual(refresh, [True])
+
+    def test_pricing_and_planner_stubs_keep_query_and_hash(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        cases = (
+            # (target, search, hash, where the visitor lands)
+            ("/fleet/", "?gclid=x&utm_source=ad", "#cars", "/fleet/?gclid=x&utm_source=ad#cars"),
+            ("/fleet/", "", "", "/fleet/"),
+            ("/ka/map/#planner", "?plan=a,b&days=2", "", "/ka/map/?plan=a,b&days=2#planner"),
+            ("/ka/map/#planner", "?utm_source=ad", "#trip=abc", "/ka/map/?utm_source=ad#trip=abc"),
+            ("/ka/map/#planner", "", "", "/ka/map/#planner"),
+        )
+        for target, search, hash_, expected in cases:
+            with self.subTest(target=target, search=search, hash=hash_):
+                stub = build.redirect_stub("ka", target, "https://rentup.ge/x/")
+                refresh = [(dict(a)["content"], ns) for t, a, ns in _Tags(stub).tags
+                           if t == "meta" and dict(a).get("http-equiv") == "refresh"]
+                self.assertEqual(refresh, [(f"0;url={target}", True)])
+                script = re.search(r"<script>(.*?)</script>", stub).group(1)
+                run = (f"var location={{search:{json.dumps(search)},hash:{json.dumps(hash_)},"
+                       f"replace:function(u){{console.log(u)}}}};{script}")
+                result = subprocess.run([node, "-e", run], capture_output=True, text=True,
+                                        encoding="utf-8", timeout=60)
+                self.assertEqual(result.stdout.strip(), expected, result.stderr)
+
+    def test_no_stub_in_the_build_drops_query_or_hash(self):
+        source = (ROOT / "build.py").read_text(encoding="utf-8")
+        redirects = [line.strip() for line in source.splitlines()
+                     if "location.replace(" in line and "location.hash||'#explore'" not in line]
+        self.assertTrue(redirects)
+        for line in redirects:
+            self.assertIn("+location.search", line)
+            self.assertRegex(line, r"location\.hash|\{hash_js\}")
 
     def test_account_exports_are_ignored_by_git(self):
         lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()

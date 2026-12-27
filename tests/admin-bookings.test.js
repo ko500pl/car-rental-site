@@ -71,6 +71,38 @@ test('WhatsApp ბმული: საერთაშორისო ფორ�
   assert.strictEqual(B.waHref(''), '');
 });
 
+test('ქვეყნის კოდის გარეშე: 995 მხოლოდ ქართულ (ან უენო) მოთხოვნაზე; სხვაზე — შენიშვნა და არა უცხო ადამიანის WhatsApp', () => {
+  const { B } = load();
+  const at = (phone, lang) => B.view('x', doc({ phone: phone, lang: lang }), Date.now());
+  for (const [lang, phone, tel] of [
+    ['he', '050-123-4567', 'tel:0501234567'],
+    ['he', '50 123 4567', 'tel:501234567'],
+    ['ar', '50 123 4567', 'tel:501234567'],
+    ['fa', '۰۹۱۲۳۴۵۶۷۸۹', 'tel:09123456789'],
+    ['ru', '8 916 123-45-67', 'tel:89161234567'],
+    ['en', '995599123456', 'tel:995599123456'],
+  ]) {
+    const v = at(phone, lang);
+    assert.strictEqual(v.wa, '', lang + ' ' + phone);
+    assert.strictEqual(v.tel, tel, 'ზარის ბმული აკრეფილის მიხედვით რჩება');
+    assert.strictEqual(v.noCode, true, lang + ' ' + phone);
+    assert.ok(B.phoneHtml(v).includes('ქვეყნის კოდი აკლია'), B.phoneHtml(v));
+  }
+  for (const lang of ['ka', undefined, '']) {
+    const v = at('599 12 34 56', lang);
+    assert.strictEqual(v.wa, 'https://wa.me/995599123456', String(lang));
+    assert.strictEqual(v.noCode, false);
+    assert.ok(!B.phoneHtml(v).includes('ქვეყნის კოდი აკლია'));
+  }
+  for (const phone of ['+972 50 123 4567', '00972501234567', '+٩٧٢ ٥٠ ١٢٣ ٤٥٦٧']) {
+    const v = at(phone, 'he');
+    assert.strictEqual(v.wa, 'https://wa.me/972501234567', phone);
+    assert.strictEqual(v.noCode, false, phone);
+  }
+  assert.strictEqual(at('call me', 'he').noCode, false, 'ნომერი საერთოდ არ არის');
+  assert.ok(!B.phoneHtml(at('<img src=x>', 'he')).includes('<img'), 'ნომერი ტექსტია');
+});
+
 test('ბარათი: სტატუსი, მანქანა, თარიღები, ფასი და მისი წყარო', () => {
   const { B } = load();
   const v = B.view('id1', doc(), Date.parse('2026-12-26T20:00:00Z'));

@@ -261,6 +261,20 @@ test('შენახული, პატრონის მიერ უცვ�
   assert.strictEqual(A.buildPayload(form(A, r, { year: '20175' }), r, F).field, 'year', 'შეცვლილი ისევ მოწმდება');
 });
 
+test('შენახული მახასიათებელი, რომელიც რიცხვი არ არის: უცვლელი ისე რჩება, NaN არასოდეს იწერება', () => {
+  const A = api();
+  const r = one(A, [AUDI(HOUR, { seats: '5+', bags: NaN, l100: '7.5' })], ON, 'audi-q5');
+  const res = A.buildPayload(form(A, r, { p1: '125' }), r, F);
+  assert.strictEqual(res.error, '');
+  assert.strictEqual(res.web.seats, '5+');
+  assert.strictEqual(res.web.l100, 7.5, 'რიცხვად ჩაწერილი ტექსტი ისევ რიცხვია');
+  assert.ok(!('bags' in res.web), 'NaN-ის შესანახი არაფერია');
+  assert.ok(!Object.keys(res.web).some((k) => Number.isNaN(res.web[k])), JSON.stringify(res.web));
+  assert.strictEqual(A.buildPayload(form(A, r, { seats: '7' }), r, F).web.seats, 7, 'შეცვლილი იწერება');
+  assert.strictEqual(A.buildPayload(form(A, r, { seats: '6+' }), r, F).field, 'seats', 'შეცვლილი ისევ მოწმდება');
+  assert.ok(!('seats' in A.buildPayload(form(A, r, { seats: '' }), r, F).web), 'გასუფთავებული იშლება');
+});
+
 test('წაშლის კითხვა საიტს მხოლოდ მაშინ ახსენებს, როცა მანქანა იქ ჩანს', () => {
   const A = api();
   const ask = (docs, s) => A.deleteQuestion(one(A, docs, s, 'audi-q5'));
