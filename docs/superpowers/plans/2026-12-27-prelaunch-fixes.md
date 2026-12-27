@@ -31,6 +31,7 @@
   - A non-manual document (published by the phone app) is honoured only while `phoneLive` is on, and then exactly as today: price for 72 h after `updatedAt`, a card for 30 days, `retired` hides the car.
   - While `phoneLive` is off, non-manual documents are ignored completely — the site shows what the build produced.
   - Document ids starting with `_` are never cars.
+  - **Task 8 refines this rule with the `web` layer** (added during execution); where the two differ, Task 8's text wins.
 - **Git:** work only in the worktree and on the branch your dispatch names. `git config user.email noreply@anthropic.com && git config user.name Claude`. Stage named paths only (`git add <path> …`; never `git add -A` or `git add .`). Never push, never rebase, never touch other branches. Every commit message ends with these two lines:
   ```
   Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
@@ -292,4 +293,53 @@
 - [ ] **Step 3: Run; confirm each fails for the stated reason.**
 - [ ] **Step 4: Implement; look at every regenerated image.**
 - [ ] **Step 5: Run the tests, then the gate.**
+- [ ] **Step 6: Commit.**
+
+---
+
+### Task 8: Manual edits survive the phone app — the `web` layer
+
+**Why (found while implementing Task 5; audit CT-06, ADM-10):** the phone app publishes `fleet/{slug}` with a PATCH whose update mask lists only the fields it writes, and advances `updatedAt`. The panel writes the owner's manual values into those same top-level fields. So the next phone publish overwrites them, and with `phoneLive` off the document is then ignored: a car the owner hid reappears, a price he corrected reverts to the built one, a car he created in the panel disappears — silently. The owner must keep the phone bridge on to receive bookings in the app, so this would happen on launch day.
+
+**Decision:** manual values live in a map field `web` inside the same document. The phone never writes it (its update mask does not name it), so it survives every phone publish.
+
+```
+fleet/{slug} = {
+  name, p1, p7, p30, dep, cat, fuel, gear, drive, seats, …, retired, updatedAt   ← written only by the phone app
+  web: { the same value fields the panel edits, retired?, at: <timestamp>, by: <e-mail> }   ← written only by the panel
+}
+```
+
+**Trust rule, version 2** (everything in Global Constraints still holds; this replaces how "manual" is decided):
+- `hasWeb(doc)` ⇔ `doc.web` is a map and `doc.web.at` parses as a date.
+- `phoneLive` **off**: a document with a `web` layer is described by `web` — price, specs, name, `retired` — always, whatever the phone wrote and whenever. Without a `web` layer nothing changes (a legacy manual document, top-level `webAt >= updatedAt`, is still honoured; any other document is ignored).
+- `phoneLive` **on**: `web` wins while `web.at >= updatedAt` (or the document has no `updatedAt`). Once the phone publishes after the manual edit, the phone's top-level fields are used under the existing 72 h / 30 day rules — the owner chose the phone as the source of truth. The `web` layer stays stored but unused.
+- A document that has only a `web` layer (a car created in the panel) is manual in both states.
+
+**One shape in all three scripts, so they cannot drift.** Each script normalises every decoded document with one function before any existing logic sees it:
+
+`layered(doc, settings)`:
+- no `web` layer → `doc` unchanged;
+- `phoneLive` on and `updatedAt` parses and `updatedAt > web.at` → `doc` without `web` (the phone wins; the existing rule sees a non-manual document);
+- otherwise → a document made of `web`'s value fields with `webAt` and `updatedAt` both set to `web.at` (so the existing `manual()` is true), keeping the document id / slug.
+
+**Files and owners:**
+- `static/booking.js`, `tests/booking.test.js` — the implementer of Task 2, in `/home/claude/wt/dialog`.
+- `static/catalogue.js`, `tests/catalogue.test.js`, `static/admin-fleet.js`, `tests/admin-fleet.test.js`, `tests/fleet-trust-contract.test.js`, `build.py` (`render_fleet_admin` / panel stylesheet only, if the panel text changes) — the implementer of Task 5, in `/home/claude/wt/panel`.
+
+**Interfaces:**
+- `static/catalogue.js`: the REST decoder also decodes `fields.web.mapValue.fields` into a plain object; `window.FH_CATALOGUE_API` gains `layered(doc, settings)`; `layered` is applied right after decoding, before the trust gate.
+- `static/booking.js`: the same `layered` applied to the `fleet/{slug}` document it fetches, before its own checks.
+- `static/admin-fleet.js`:
+  - **Save** writes only `{ web: { …the effective values plus the owner's changes…, at: serverTimestamp(), by: <signed-in e-mail> } }` with `mergeFields: ['web']` (the whole `web` map is replaced; no top-level field is touched), inside the existing transaction; the conflict check compares `web.at` and `updatedAt` with what the row was drawn from.
+  - **`↩`** removes only the `web` field (`deleteField()`); it never deletes a document the phone wrote. A car that exists only as a `web` layer and has no site page keeps its separate **წაშლა**, which deletes the document.
+  - Rows: the `ხელით` chip when the `web` layer is in effect. When `phoneLive` is on and the phone has published after the manual edit: the phone's values are shown as in effect, with a line that the earlier manual values are kept but not used, and `↩` to discard them.
+  - The panel no longer says that a phone publish cancels a manual edit while `phoneLive` is off (it no longer does); the switch's explanation keeps saying that, when on, a later phone publish replaces the manual edit of that car.
+  - A legacy manual document is shown as manual; saving it writes the `web` layer.
+
+- [ ] **Step 1: Write failing tests** — one per rule row in each script's test file (`web` + off ⇒ `web` values even when `updatedAt` is newer; `web` + on + phone newer ⇒ phone values with the 72 h rule; `web` + on + phone older ⇒ `web`; `web` only ⇒ manual; `web.retired` + off ⇒ hidden even after a later phone publish; legacy manual unchanged; `web` present but `at` missing ⇒ ignored). Contract test: `layered` + trust from `static/catalogue.js` and `static/admin-fleet.js` agree on the whole matrix. Panel: save payload is exactly `{web: …}` with `mergeFields: ['web']`; `↩` issues a field delete, not a document delete.
+- [ ] **Step 2: Run; confirm each fails for the stated reason.**
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run the tests, then the gate.**
+- [ ] **Step 5: Browser evidence** (stubbed backend): panel — hide a car, then simulate a phone publish of that document (newer `updatedAt`, `retired: false`, phone price) with `phoneLive` off → the row still shows hidden / the manual price; public fleet page with the same data → the car stays hidden and a manually priced car keeps the manual price; with `phoneLive` on the phone's values take over. Booking dialog for a manually priced car quotes the manual price under the same data.
 - [ ] **Step 6: Commit.**
