@@ -213,7 +213,7 @@
 **Interfaces:**
 - Consumes (already on the branch): `window.FH_ADMIN` from `static/admin-common.js` — `boot(cfg)` → `{A, D, auth, db}`, `onAdmin(root, ctx, opts, cb)`, `deniedScreen`, `loginScreen`, `errorText(err)`, `withTimeout(promise, ms)`, `esc`, `iso`, `isGuest`; and in `build.py` `ADMIN_BASE_CSS`, `admin_firebase_cfg()` and `render_booking_admin()` as the pattern to copy (no public stylesheet; `admin_common` script before the page script). Read `static/admin-bookings.js` for how they are used.
 - Consumes: `fresh(doc, maxAgeMs, settings)` / `manual(doc)` semantics from Task 4 and the **trust rule**.
-- Produces: `fleet/_settings` written by the panel as `{ phoneLive: <boolean>, updatedAt: serverTimestamp(), updatedBy: <signed-in e-mail> }`.
+- Produces: `fleet/_settings` written by the panel as `{ phoneLive: <boolean>, updatedAt: serverTimestamp(), updatedBy: 'panel' }` (a constant: `fleet` is publicly readable, so no e-mail is stored).
 
 **Decisions:**
 - **Sign-in and look** exactly like the bookings console: `FH_ADMIN.onAdmin`, `ADMIN_BASE_CSS`, Georgian errors, a guest session is not an admin.
@@ -306,7 +306,7 @@
 ```
 fleet/{slug} = {
   name, p1, p7, p30, dep, cat, fuel, gear, drive, seats, …, retired, updatedAt   ← written only by the phone app
-  web: { the same value fields the panel edits, retired?, at: <timestamp>, by: <e-mail> }   ← written only by the panel
+  web: { the same value fields the panel edits, retired?, at: <timestamp>, by: 'panel' }   ← written only by the panel
 }
 ```
 
@@ -331,7 +331,7 @@ fleet/{slug} = {
 - `static/catalogue.js`: the REST decoder also decodes `fields.web.mapValue.fields` into a plain object; `window.FH_CATALOGUE_API` gains `layered(doc, settings)`; `layered` is applied right after decoding, before the trust gate.
 - `static/booking.js`: the same `layered` applied to the `fleet/{slug}` document it fetches, before its own checks.
 - `static/admin-fleet.js`:
-  - **Save** writes only `{ web: { …the effective values plus the owner's changes…, at: serverTimestamp(), by: <signed-in e-mail> } }` with `mergeFields: ['web']` (the whole `web` map is replaced; no top-level field is touched), inside the existing transaction; the conflict check compares `web.at` and `updatedAt` with what the row was drawn from.
+  - **Save** writes only `{ web: { …the effective values plus the owner's changes…, at: serverTimestamp(), by: 'panel' } }` with `mergeFields: ['web']` (the whole `web` map is replaced; no top-level field is touched), inside the existing transaction; the conflict check compares `web.at` and `updatedAt` with what the row was drawn from.
   - **`↩`** removes only the `web` field (`deleteField()`); it never deletes a document the phone wrote. A car that exists only as a `web` layer and has no site page keeps its separate **წაშლა**, which deletes the document.
   - Rows: the `ხელით` chip when the `web` layer is in effect. When `phoneLive` is on and the phone has published after the manual edit: the phone's values are shown as in effect, with a line that the earlier manual values are kept but not used, and `↩` to discard them.
   - The panel no longer says that a phone publish cancels a manual edit while `phoneLive` is off (it no longer does); the switch's explanation keeps saying that, when on, a later phone publish replaces the manual edit of that car.
