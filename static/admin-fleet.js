@@ -87,6 +87,27 @@
     return manual(doc) || younger(doc, maxAgeMs, now);
   }
 
+  function hidden(doc, settings) { return !!doc && !!doc.retired && trusted(doc, settings); }
+
+  /* ერთი მანქანის დოკუმენტები სხვადასხვა დაწერილობით („Toyota_Corolla"): რომელი
+     მოქმედებს? ვისაც ნდობის წესი ენდობა, ის სჯობს იმას, ვისაც არა; ორივეს — უფრო
+     ახალი; თანაბრებში `site`, საიტის ზუსტი დაწერილობა. `docs` — layered()-ის
+     შედეგები, `_slug`-ით. (იგივე ფუნქცია სამივე სკრიპტში.) */
+  function pick(docs, settings, site, now) {
+    function rank(d) {
+      if (hidden(d, settings)) return 2;
+      if (!(Number(d.p1) > 0)) return 0;
+      return fresh(d, PRICE_TRUST_MS, settings, now) ? 2 : fresh(d, CARD_TRUST_MS, settings, now) ? 1 : 0;
+    }
+    function time(d) { return Date.parse(manual(d) ? d.webAt : d.updatedAt) || 0; }
+    var best = null;
+    docs.forEach(function (d) {
+      var by = best ? rank(d) - rank(best) || time(d) - time(best) : 1;
+      if (by > 0 || (by === 0 && (d._slug === site || (best._slug !== site && d._slug < best._slug)))) best = d;
+    });
+    return best;
+  }
+
   function hasWeb(doc) { return !!doc && !!doc.web && typeof doc.web === 'object' && isFinite(Date.parse(doc.web.at)); }
   /* ზედა დონე ტელეფონისაა? (ძველი ფორმის ხელით ჩანაწერი — არა.) */
   function hasPhone(doc) { return !!doc && !!doc.updatedAt && !manual(doc); }
@@ -111,7 +132,7 @@
     /* დამალული ხელით ჩანაწერიც პატრონისაა: მის ველებში შენახული ციფრებია. */
     r.docPrice = !!doc && Number(doc.p1) > 0 && (hand || fresh(doc, PRICE_TRUST_MS, settings, now));
     if (yaml) {
-      r.shown = !(doc && doc.retired && trusted(doc, settings));
+      r.shown = !hidden(doc, settings);
       r.name = yaml.name; r.cat = yaml.cat || '';
       PRICE_KEYS.forEach(function (k) { r[k] = Number(yaml[k]) || 0; });
     } else if (doc) {
@@ -135,25 +156,32 @@
 
   /* საიტის მანქანები თავისი რიგით, მერე მხოლოდ Firestore-ში მყოფები სახელით.
      აპი მისამართს ზოგჯერ სხვანაირად წერს („Toyota_Corolla"); საიტი მას იმავე
-     მანქანად თვლის და ორიდან ხელით ჩაწერილს ირჩევს, მერე — ზუსტს. აქაც ასეა. */
+     მანქანად თვლის და რამდენიმედან ერთს ირჩევს (pick). აქაც ასეა. */
   function mergeRows(yamlCars, docs, settings, now) {
-    var site = {}, chosen = {}, exact = {}, rest = [];
-    function hand(d) { return manual(layered(d, settings)); }
+    var site = {}, same = {}, exact = {}, rest = [];
+    /* საიტის არჩევანი: `docs`-იდან რომელი ნედლი დოკუმენტი მოქმედებს. */
+    function choose(docs, s) {
+      var seen = (docs || []).map(function (d) { return layered(d, settings); });
+      return (docs || [])[seen.indexOf(pick(seen, settings, s, now))] || null;
+    }
     (yamlCars || []).forEach(function (y) { site[slugKey(y.slug)] = y.slug; });
     (docs || []).forEach(function (d) {
       if (!d || !d._slug || d._slug.charAt(0) === '_') return;
-      var s = site[slugKey(d._slug)];
-      if (!s) { rest.push(d); return; }
-      if (d._slug === s) exact[s] = d;
-      var was = chosen[s];
-      if (!was || (hand(d) !== hand(was) ? hand(d) : d._slug === s)) chosen[s] = d;
+      var key = slugKey(d._slug), s = site[key];
+      (same[key] = same[key] || []).push(d);
+      if (!s) rest.push(d); else if (d._slug === s) exact[s] = d;
     });
     var rows = (yamlCars || []).map(function (y) {
-      var r = makeRow(y.slug, y, chosen[y.slug] || null, settings, now);
+      var r = makeRow(y.slug, y, choose(same[slugKey(y.slug)], y.slug), settings, now);
       r.exact = exact[y.slug] || null;     /* შენახვა ყოველთვის საიტის მისამართზე მიდის */
       return r;
     });
-    return rows.concat(rest.map(function (d) { return makeRow(d._slug, null, d, settings, now); })
+    return rows.concat(rest.map(function (d) {
+      var r = makeRow(d._slug, null, d, settings, now), used = choose(same[slugKey(d._slug)]);
+      /* უგვერდო ტყუპები სიაში ორივე რჩება: ზედმეტს პატრონი შლის. */
+      if (used !== d && r.shown) r.twin = used._slug;
+      return r;
+    })
       .sort(function (a, b) { return titleOf(a).localeCompare(titleOf(b)); }));
   }
 
@@ -197,6 +225,7 @@
       }
       if (line) out.push(line);
     }
+    if (r.twin) out.push('ეს მანქანა სიაში მეორედაც არის: საიტი „' + r.twin + '"-ს აჩვენებს, ამ ჩანაწერს — არა.');
     if (r.kept) {
       out.push('ხელით შეტანილს (' + dayMonth(d.web.at) + ') საიტი აღარ იყენებს, რადგან ტელეფონის აპმა ეს მანქანა მერე გამოაქვეყნა. შენახულია: ' +
         priceLine(d.web) + (d.web.retired ? ', დამალული' : '') + '.');
@@ -214,7 +243,7 @@
       .map(function (r) {
         var effect;
         if (r.source === 'manual') effect = 'აქ შეტანილი უფრო ახალია — საიტზე ხელით შეტანილი დარჩება';
-        else if (r.doc.retired) effect = r.inYaml ? 'მანქანა საიტიდან დაიმალება' : 'საიტზე არ გამოჩნდება';
+        else if (r.doc.retired) effect = r.inYaml ? 'მანქანა დაიმალება: მთავარ გვერდზე და ავტოპარკში აღარ გამოჩნდება და მისი დაჯავშნა აღარ შეიძლება' : 'საიტზე არ გამოჩნდება';
         else if (r.docPrice) effect = 'საიტზე ამ ფასით გამოჩნდება';
         else if (r.inYaml) effect = 'ფასი ძველია — საიტზე საწყისი ფასი იქნება';
         else effect = r.shown ? 'საიტზე გამოჩნდება ფასის გარეშე' : 'ძველია — საიტზე არ გამოჩნდება';
@@ -393,7 +422,7 @@
   }
 
   window.FH_FLEET_ADMIN_API = {
-    layered: layered, manual: manual, fresh: fresh, mergeRows: mergeRows, titleOf: titleOf, sourceLabel: sourceLabel, phoneNote: phoneNote, phoneList: phoneList,
+    layered: layered, manual: manual, fresh: fresh, hidden: hidden, slugKey: slugKey, pick: pick, mergeRows: mergeRows, titleOf: titleOf, sourceLabel: sourceLabel, phoneNote: phoneNote, phoneList: phoneList,
     parseNumber: parseNumber, formOf: formOf, changedKeys: changedKeys, buildPayload: buildPayload, saveArgs: saveArgs, resetFields: resetFields, conflict: conflict,
     canReset: canReset, afterReset: afterReset, canDelete: canDelete, deleteQuestion: deleteQuestion, specShown: specShown, groupOf: groupOf, savedText: savedText, slugify: slugify, slugError: slugError, errorText: errorText
   };
@@ -532,7 +561,7 @@
         '<li>ბარათზე ფასი მთელ ლარამდე მრგვალდება: თუ 99.5-ს ჩაწერთ, კლიენტი 100 ₾-ს დაინახავს.</li>' +
         '<li>ტექსტებში ჩაწერილი ფასები (მაგალითად „75 ₾-დან", ქალაქებისა და მარშრუტების გვერდები) აქედან არ იცვლება.</li>' +
         '<li>დამალული მანქანა აღარ ჩანს მთავარ გვერდზე და ავტოპარკში; მის საკუთარ გვერდზე წერია, რომ მიუწვდომელია, და საიტიდან მისი დაჯავშნა აღარ შეიძლება. მარშრუტებისა და „მანქანის ქირაობის" გვერდებზე და მოგზაურობის დამგეგმავში მისი სახელი და ფასი ჯერ ისევ ჩანს.</li>' +
-        '<li>აქ დამატებულ ან შენახულ მანქანას, რომელიც ტელეფონის აპში არ არის, აპი ვერ ცნობს: გვერდზე „საიტთან შედარება" ის ზედმეტ მანქანად გამოჩნდება, შეიძლება 0 ₾ ფასით, ღილაკით „საიტიდან მოხსნა". ამ ღილაკს ნუ დააჭერთ: თუ ზემოთა გადამრთველი ჩართულია, მანქანა საიტიდან გაქრება.</li>' +
+        '<li>აქ დამატებულ ან შენახულ მანქანას, რომელიც ტელეფონის აპში არ არის, აპი ვერ ცნობს: გვერდზე „საიტთან შედარება" ის ზედმეტ მანქანად გამოჩნდება, შეიძლება 0 ₾ ფასით, ღილაკით „საიტიდან მოხსნა". ამ ღილაკს ნუ დააჭერთ: თუ ზემოთა გადამრთველი ჩართულია, მანქანა დაიმალება — მთავარ გვერდზე და ავტოპარკში აღარ გამოჩნდება და მისი დაჯავშნა აღარ შეიძლება.</li>' +
         '</ul></details>' +
         '<h2 class="fa-group">მანქანები, რომლებსაც საიტზე გვერდი აქვთ</h2><div data-list="site"></div>' +
         '<h2 class="fa-group">დამატებითი მანქანები</h2><p class="admin-hint">საკუთარი გვერდი და ფოტო არ აქვთ — ავტოპარკის გვერდზე მხოლოდ ბარათად ჩანან.</p>' +
@@ -766,7 +795,7 @@
     function resetQuestion(r) {
       var a = afterReset(r, settings, Date.now()), head = '„' + titleOf(r) + '": აქ ხელით შეტანილი წაიშლება. ';
       if (r.kept) return head + 'საიტზე არაფერი შეიცვლება — ის უკვე ტელეფონის აპის მონაცემებს მიჰყვება. გავაგრძელო?';
-      if (!a.shown) return head + 'მანქანა საიტზე აღარ გამოჩნდება. გავაგრძელო?';
+      if (!a.shown) return head + (r.inYaml ? 'მანქანა დამალული იქნება: მთავარ გვერდზე და ავტოპარკში არ გამოჩნდება და მისი დაჯავშნა ვერ მოხერხდება.' : 'მანქანა საიტზე აღარ გამოჩნდება.') + ' გავაგრძელო?';
       return head + 'საიტი აჩვენებს ' + (a.p1 ? (a.docPrice ? 'ტელეფონის აპის' : 'საწყის') + ' ფასს: ' + priceLine(a) : 'ბარათს ფასის გარეშე') +
         (r.shown ? '' : ', და მანქანა ისევ გამოჩნდება') + '. გავაგრძელო?';
     }

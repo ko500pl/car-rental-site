@@ -129,10 +129,10 @@
     return cand[0] || D.fleet[0];
   }
   /* ქირა საიტის ჯავშნის წესით (booking.js → quoteFor): დღე = ღამე, მინიმუმ 1;
-     პიკური თვის დანამატი მხოლოდ პიკურ ღამეებზე. */
+     ზოლები 7+/30+; პიკური თვის დანამატი მხოლოდ პიკურ ღამეებზე. */
   function rental(car) {
     var t = Date.parse(st.start), days = Math.max(1, Math.round((Date.parse(st.end) - t) / 864e5) || 1);
-    var rate = days >= 7 ? (car.price7 || car.price) : car.price;
+    var p7 = car.price7 || car.price, rate = days >= 30 ? (car.price30 || p7) : (days >= 7 ? p7 : car.price);
     var s = (window.FH_CFG || {}).season || {}, peak = 0;
     for (var i = 0; i < days; i++) {
       if ((s.peakMonths || []).indexOf(new Date(t + i * 864e5).getUTCMonth() + 1) >= 0) peak++;
@@ -524,7 +524,7 @@
       $('doacarname').textContent = car.n;
       $('doacarprice').textContent = q.days + ' ' + T.day + ' · ' + q.total + ' ₾';
       $('doacarspecs').textContent = car.cat_n + ' · ' + car.seats + ' ' + T.seats + ' · ' + car.cl + ' mm' + (car.fuel ? ' · ' + car.fuel + ' l/100' : '');
-      $('doacartiers').textContent = car.price + ' ₾/' + T.day + ' · 7+: ' + car.price7 + ' ₾/' + T.day;
+      $('doacartiers').textContent = car.price + ' ₾/' + T.day + ' · 7+: ' + car.price7 + ' ₾/' + T.day + (car.price30 ? ' · 30+: ' + car.price30 + ' ₾/' + T.day : '');
       $('doacarwhy').textContent = mountainRoute() ? T.carWhy4 : T.carWhyStd;
     }
     $('doatripmsg').textContent = st.tripMsg;

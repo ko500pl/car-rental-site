@@ -687,6 +687,27 @@ test('ერთ მანქანაზე ორი დოკუმენტ�
   }
 });
 
+test('ორი უგვერდო დოკუმენტი ერთი მანქანისა ერთ ბარათს ხატავს', async () => {
+  const a = fsDocOf('Kia_EV6', { name: 'Kia EV6 old', p1: 200, updatedAt: ago(5 * HOUR) });
+  const b = fsDocOf('kia ev6', { name: 'Kia EV6 new', p1: 210, updatedAt: ago(HOUR) });
+  for (const docs of [[a, b], [b, a]]) {
+    const r = await run(docs);
+    assert.strictEqual((r.grids['*'].html.match(/<article/g) || []).length, 1);
+    assert.ok(r.grids['*'].html.includes('Kia EV6 new'));
+    assert.strictEqual(r.cfg.cars['kia ev6'].p1, 210);
+    assert.ok(!r.cfg.cars['Kia_EV6']);
+  }
+  // უფრო ახალი „მოხსნილია" — ბარათი აღარ არის.
+  const gone = await run([a, fsDocOf('kia ev6', { name: 'Kia', p1: 210, retired: true, updatedAt: ago(HOUR) })]);
+  assert.strictEqual(gone.grids['*'].html, '');
+});
+
+test('საიტის მანქანის ორი დაწერილობა: ძველი ზუსტი დოკუმენტი ახალს ვერ ფარავს', async () => {
+  const opts = { staticCars: ['toyota-corolla'], priceSlots: slots('toyota-corolla') };
+  const r = await run([fsDocOf('toyota-corolla', { p1: 90, updatedAt: ago(100 * HOUR) }), fsDocOf('Toyota Corolla', { p1: 70, updatedAt: ago(HOUR) })], opts);
+  assert.strictEqual(r.cfg.cars['toyota-corolla'].p1, 70);
+});
+
 /* ── 22: Firestore ყოველ ნახვაზე არ იკითხება ──────────────────────────── */
 
 function memoryStorage() {

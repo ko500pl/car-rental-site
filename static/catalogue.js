@@ -83,10 +83,15 @@
 (function () {
   'use strict';
 
+  /* ორი რიცხვი, ორი კითხვა — იხ. ზემოთ. არ გააერთიანო: ერთი უსაფრთხოებაა,
+     მეორე კომერცია. */
+  var PRICE_TRUST_MS = 72 * 3600 * 1000;        /* ფასი ჯავშნის ფორმაში */
+  var CARD_TRUST_MS = 30 * 24 * 3600 * 1000;    /* ბარათი კატალოგში */
+
   /* ნდობის წესი ექსპორტია: tests/catalogue.test.js-ისთვის და პანელის
      (admin-fleet.js) საკუთარ ვარიანტთან შესადარებლად. გვერდის შემოწმებებამდე
      დგას, რომ DOM-ის გარეშეც იტვირთებოდეს. */
-  window.FH_CATALOGUE_API = { layered: layered, manual: manual, fresh: fresh };
+  window.FH_CATALOGUE_API = { layered: layered, manual: manual, fresh: fresh, hidden: hidden, slugKey: slugKey, pick: pick };
 
   var cat = window.FH_CAT;
   if (!cat || typeof fetch !== 'function') return;
@@ -108,11 +113,6 @@
      გარეშე გვერდზეც (მთავარი, მანქანის გვერდი) სწორედ ესენი გვჭირდება. */
   var hasPriceNodes = document.querySelectorAll('[data-price-of]').length > 0;
   if (!Object.keys(grids).length && !hasPriceNodes) return;
-
-  /* ორი რიცხვი, ორი კითხვა — იხ. ზემოთ. არ გააერთიანო: ერთი უსაფრთხოებაა,
-     მეორე კომერცია. */
-  var PRICE_TRUST_MS = 72 * 3600 * 1000;        /* ფასი ჯავშნის ფორმაში */
-  var CARD_TRUST_MS = 30 * 24 * 3600 * 1000;    /* ბარათი კატალოგში */
 
   /* ── Firestore-ის REST პასუხის გახსნა ──────────────────────────────────
      იგივე ფორმა, რაც booking.js-ს აქვს. განზრახ გამეორებულია და არ არის
@@ -198,6 +198,29 @@
     if (manual(doc)) return true;
     var t = Date.parse(doc.updatedAt);
     return isFinite(t) && (Date.now() - t) < maxAgeMs;
+  }
+
+  /* მოხსნილია საიტიდან? `doc` — layered()-ის შედეგი; ასაკი არ აინტერესებს — ის
+     განზრახ დაიწერა. */
+  function hidden(doc, settings) { return !!doc && !!doc.retired && trusted(doc, settings); }
+
+  /* ერთი მანქანის დოკუმენტები სხვადასხვა დაწერილობით („Toyota_Corolla"): რომელი
+     მოქმედებს? ვისაც ნდობის წესი ენდობა, ის სჯობს იმას, ვისაც არა; ორივეს — უფრო
+     ახალი; თანაბრებში `site`, საიტის ზუსტი დაწერილობა. `docs` — layered()-ის
+     შედეგები, `_slug`-ით. (იგივე ფუნქცია სამივე სკრიპტში.) */
+  function pick(docs, settings, site) {
+    function rank(d) {
+      if (hidden(d, settings)) return 2;
+      if (!(Number(d.p1) > 0)) return 0;
+      return fresh(d, PRICE_TRUST_MS, settings) ? 2 : fresh(d, CARD_TRUST_MS, settings) ? 1 : 0;
+    }
+    function time(d) { return Date.parse(manual(d) ? d.webAt : d.updatedAt) || 0; }
+    var best = null;
+    docs.forEach(function (d) {
+      var by = best ? rank(d) - rank(best) || time(d) - time(best) : 1;
+      if (by > 0 || (by === 0 && (d._slug === site || (best._slug !== site && d._slug < best._slug)))) best = d;
+    });
+    return best;
   }
 
   function esc(s) {
@@ -397,14 +420,6 @@
     if (el.dataset.car) already[slugKey(el.dataset.car)] = el.dataset.car;
   });
 
-  /* ორი დოკუმენტი ერთ მანქანაზე (სხვადასხვა დაწერილობით): პატრონის ხელი
-     ტელეფონს სჯობს; თანაბრებში — ზუსტი slug, რადგან ფორმაც (booking.js)
-     სწორედ მას კითხულობს. */
-  function beats(a, b, site) {
-    if (manual(a) !== manual(b)) return manual(a);
-    return a._slug === site;
-  }
-
   var url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(pid) +
     '/databases/(default)/documents/fleet?pageSize=300';
 
@@ -468,7 +483,7 @@
       /* პანელის შრე ყველა წესამდე: ამის მერე `web` აღარავის აინტერესებს. */
       docs = docs.map(function (d) { return layered(d, settings); });
 
-      var rows = [], onSite = {};
+      var rows = [], onSite = {}, same = Object.create(null);
       docs.forEach(function (d) {
         /* „_"-ით დაწყებული დოკუმენტი მანქანა არასოდესაა: `_settings`, ან
            `_probe` — ნებართვის შემოწმება, რომელსაც სინქრონიზაცია წერს. */
@@ -476,11 +491,13 @@
         /* ტელეფონის დოკუმენტი, სანამ phoneLive გამორთულია: არც ფასი, არც
            ბარათი, არც დამალვა — თითქოს არ არსებობდეს. */
         if (!trusted(d, settings)) return;
-        var site = already[slugKey(d._slug)];
-        if (site) {
-          if (!onSite[site] || beats(d, onSite[site], site)) onSite[site] = d;
-          return;
-        }
+        var key = slugKey(d._slug);
+        (same[key] = same[key] || []).push(d);
+      });
+      Object.keys(same).forEach(function (key) {
+        /* ერთი მანქანა — ერთი დოკუმენტი, რამდენი დაწერილობაც არ უნდა ჰქონდეს. */
+        var site = already[key], d = pick(same[key], settings, site);
+        if (site) { onSite[site] = d; return; }
         if (!fresh(d, CARD_TRUST_MS, settings)) return;
         /* ნულოვანი ფასი ბარათს უსარგებლოს ხდის — და უფრო საშიშია, ვიდრე
            ბარათის არქონა: „0 ₾ / დღე" შეთავაზებაა. */
@@ -499,7 +516,7 @@
            ჩაშენებული, ამიტომ აქ უნდა დაიმალოს; ასაკი არ აინტერესებს — ის
            განზრახ დაიწერა. მანქანის საკუთარი გვერდი მისამართით რჩება (SEO),
            სანამ deploy არ წაშლის, მაგრამ დაჯავშნას აღარ გვთავაზობს. */
-        else if (d.retired) {
+        else if (hidden(d, settings)) {
           if (cfg.cars) delete cfg.cars[site];
           closeCarPage(site);
           document.querySelectorAll('[data-car="' + site + '"]').forEach(function (el) {

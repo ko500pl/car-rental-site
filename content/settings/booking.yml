@@ -1,5 +1,6 @@
 enabled: true
-payment_required: true
+# წინასწარი გადახდა არ არის (Terms, FAQ). Firestore-ის paymentStatus-ს ეს არ ცვლის.
+payment_required: false
 currency: GEL
 # extensionRequests-ს ჯერ არავინ კითხულობს — შეთავაზება გამორთულია (2026-12-27).
 extension_enabled: false
@@ -13,13 +14,9 @@ extension_rules:
     discount_percent: 30
 
 # ფასის დანამატები — გამჭვირვალედ ჩანს ჯავშნის გზაზე და ავტომობილის გვერდზე.
-# season: სეზონური კოეფიციენტი (ივლის–აგვისტო) და სადღესასწაულო კვირები.
+# season: სეზონური კოეფიციენტი (ივლის–აგვისტო).
 season:
   peak_months: [7, 8]
   peak_percent: 15
-  holiday_percent: 10
-# young_driver: ახალგაზრდა მძღოლის დანამატი (ლარი / დღეში).
-young_driver:
-  under_age: 27
-  min_gel: 15
-  max_gel: 25
+# ახალგაზრდა მძღოლის დანამატი აქ არ წერია: build მას content/pages/terms.yml-ის
+# ცხრილიდან კითხულობს, კატეგორიის მიხედვით.

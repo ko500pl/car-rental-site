@@ -97,6 +97,7 @@
   /* ── state ─────────────────────────────────────────────────────────── */
   var origin0 = TOWNS.filter(function (t) { return t.s === 'town:tbilisi'; })[0] ||
     TOWNS.filter(function (t) { return t.k === 'city'; })[0] || TOWNS[0];
+  var MAX_DAYS = 366;   /* დიალოგი 365 ღამემდე იღებს */
   var st = {
     origin: { n: origin0.n, la: origin0.la, lo: origin0.lo, f: origin0.f, v: origin0.v },
     start: iso(new Date(Date.now() + 6048e5)), end: iso(new Date(Date.now() + 7776e5)),
@@ -121,7 +122,7 @@
     var today = iso(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
     if (realDate(sv.start) && realDate(svEnd) && sv.start >= today && svEnd >= sv.start) {
       st.start = sv.start; st.end = svEnd;
-      st.days = Math.min(30, Math.round((new Date(svEnd) - new Date(sv.start)) / 864e5) + 1);
+      st.days = Math.min(MAX_DAYS, Math.round((new Date(svEnd) - new Date(sv.start)) / 864e5) + 1);
       while (st.dayHours.length < st.days) st.dayHours.push(8);
     }
   } catch (e) {}
@@ -136,7 +137,7 @@
         if (i < 0) return;
         var k = kv.slice(0, i), v = kv.slice(i + 1);
         if (k === 's' && /^\d{4}-\d{2}-\d{2}$/.test(v)) st.start = v;
-        if (k === 'd') st.days = Math.max(1, Math.min(30, parseInt(v, 10) || st.days));
+        if (k === 'd') st.days = Math.max(1, Math.min(MAX_DAYS, parseInt(v, 10) || st.days));
         if (k === 'o') st._originName = v;
         if (k === 'la' && isFinite(Number(v))) st._originLat = Number(v);
         if (k === 'lo' && isFinite(Number(v))) st._originLon = Number(v);
@@ -218,10 +219,10 @@
   function rentalDates() { return { start: st.start, end: st.end > st.start ? st.end : '' }; }
   /* ქირა ზუსტად ისე, როგორც დიალოგში (booking.js → quoteFor): დღე = ღამე,
      მინიმუმ 1; ზოლები 7+/30+; პიკური თვის დანამატი მხოლოდ პიკურ ღამეებზე.
-     ამ წესის შეცვლა ორივე ადგილას უნდა მოხდეს — თორემ ბარათი და დიალოგი
-     ერთსა და იმავე ტურზე სხვადასხვა ფასს აჩვენებს. */
+     ამ წესის შეცვლა სამივე ადგილას უნდა მოხდეს (app-mobile.js-შიც) —
+     tests/price-parity.test.js მათ ადარებს. */
   function rental(car) {
-    var cfg = window.FH_CFG || {}, c = (cfg.cars || {})[car.s] || { p1: car.price, p7: car.price7 };
+    var cfg = window.FH_CFG || {}, c = (cfg.cars || {})[car.s] || { p1: car.price, p7: car.price7, p30: car.price30 };
     var d = rentalDates(), t = Date.parse(d.start);
     var days = Math.max(1, Math.round((Date.parse(d.end) - t) / 864e5) || 1);
     var p1 = Number(c.p1) || 0, p7 = Number(c.p7) || p1, p30 = Number(c.p30) || p7;
@@ -525,7 +526,7 @@
     return out;
   }
   function setDays(n) {
-    st.days = Math.max(1, Math.min(30, n));
+    st.days = Math.max(1, Math.min(MAX_DAYS, n));
     var d = new Date(st.start);
     if (!isNaN(d)) st.end = iso(new Date(d.getTime() + (st.days - 1) * 864e5));
     while (st.dayHours.length < st.days) st.dayHours.push(8);
@@ -1062,10 +1063,10 @@
   $('dowweather').onclick = function () { st.weather = !st.weather; render(); };
   $('dowdclose').onclick = function () { st.detail = null; render(); };
   function snapshot() {
-    return { selected: st.selected.slice(), days: st.days, dayHours: st.dayHours.slice(), tourId: st.tourId };
+    return { selected: st.selected.slice(), start: st.start, end: st.end, days: st.days, dayHours: st.dayHours.slice(), tourId: st.tourId };
   }
   function restore(s) {
-    st.selected = s.selected; st.days = s.days; st.dayHours = s.dayHours; st.tourId = s.tourId;
+    st.selected = s.selected; st.start = s.start; st.end = s.end; st.days = s.days; st.dayHours = s.dayHours; st.tourId = s.tourId;
     routeKey = '';
     render();
   }

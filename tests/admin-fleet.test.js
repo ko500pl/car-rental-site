@@ -423,10 +423,221 @@ test('შეცდომები ქართულად და ტექნ�
   assert.ok(/[ა-ჰ]/.test(odd) && !/Transaction/.test(odd), odd);
 });
 
-(function () {
+test('ორი დაწერილობა: პანელი იმავე დოკუმენტს აჩვენებს, რასაც საიტი, და ტყუპს ასახელებს', () => {
+  const A = api();
+  const old = TUCSON(100 * HOUR, { p1: 90 }), loose = TUCSON(HOUR, { _slug: 'Hyundai_Tucson', p1: 80 });
+  [[old, loose], [loose, old]].forEach((docs) => {
+    const r = rowsOf(A, docs, ON).filter((x) => x.slug === 'hyundai-tucson')[0];
+    assert.strictEqual(r.p1, 80);
+    assert.strictEqual(r.exact, old, 'შენახვა ზუსტ მისამართზე მიდის');
+  });
+  const EV = (ago, id, p1) => ({ _slug: id, name: 'Kia EV6', p1, updatedAt: iso(ago) });
+  const rows = rowsOf(A, [EV(5 * HOUR, 'Kia_EV6', 200), EV(HOUR, 'kia-ev6', 210)], ON).filter((x) => !x.inYaml);
+  assert.strictEqual(rows.length, 2, 'ორივე ჩანს — ზედმეტს პატრონი თვითონ წაშლის');
+  const of = (id) => rows.filter((x) => x.slug === id)[0];
+  assert.ok(A.phoneNote(of('Kia_EV6')).includes('kia-ev6'), A.phoneNote(of('Kia_EV6')));
+  assert.ok(!/მეორედაც/.test(A.phoneNote(of('kia-ev6'))));
+});
+
+/* ── პანელი თავის გვერდზე: ნამდვილი სკრიპტი პატარა DOM-ითა და ყალბი Firestore-ით ──
+   მხოლოდ ის, რასაც admin-fleet.js იყენებს: innerHTML-ის გარჩევა, [attr], .class,
+   ტეგის სელექტორები, ხის მოძრაობა. */
+const VOID = { input: 1, br: 1 };
+class Node {
+  constructor(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.parentNode = null; this.text = null; }
+  get children() { return this.kids; }
+  set innerHTML(html) {
+    this.kids = [];
+    let at = this;
+    for (const m of String(html).matchAll(/<\/(\w+)>|<(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>|([^<]+)/g)) {
+      if (m[1]) { while (at !== this && at.tag !== m[1]) at = at.parentNode; if (at !== this) at = at.parentNode; continue; }
+      const n = new Node(m[2] || '#text');
+      if (m[4]) n.text = unesc(m[4]);
+      else for (const a of m[3].matchAll(/([\w-]+)(?:="([^"]*)")?/g)) n.attrs[a[1]] = unesc(a[2] || '');
+      at.appendChild(n);
+      if (m[2] && !VOID[m[2]]) at = n;
+    }
+  }
+  get textContent() { return this.text !== null ? this.text : this.kids.map((k) => k.textContent).join(''); }
+  set textContent(v) { this.kids = []; const t = new Node('#text'); t.text = String(v); this.appendChild(t); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
+  all() { return this.kids.reduce((o, k) => (k.tag === '#text' ? o : o.concat(k, k.all())), []); }
+  is(sel) {
+    return sel.split(',').some((one) => {
+      const parts = one.trim().split(/\s+/), last = parts.pop();
+      const ok = (last.match(/^\w+|\.[\w-]+|\[[^\]]+\]/g) || []).every((p) => {
+        if (p[0] === '.') return (this.attrs.class || '').split(/\s+/).includes(p.slice(1));
+        if (p[0] !== '[') return this.tag === p;
+        const m = p.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/);
+        return m[1] in this.attrs && (m[2] === undefined || this.attrs[m[1]] === m[2]);
+      });
+      return ok && (!parts.length || (!!this.parentNode && !!this.parentNode.closest(parts.join(' '))));
+    });
+  }
+  querySelectorAll(sel) { return this.all().filter((n) => n.is(sel)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  closest(sel) { let n = this; while (n && !n.is(sel)) n = n.parentNode; return n; }
+  appendChild(n) { return this.insertBefore(n, null); }
+  insertBefore(n, ref) { n.remove(); const i = ref ? this.kids.indexOf(ref) : this.kids.length; this.kids.splice(i, 0, n); n.parentNode = this; return n; }
+  remove() { if (this.parentNode) { this.parentNode.kids.splice(this.parentNode.kids.indexOf(this), 1); this.parentNode = null; } }
+  replaceWith(n) { this.parentNode.insertBefore(n, this); this.remove(); }
+  get nextSibling() { return this.parentNode.kids[this.parentNode.kids.indexOf(this) + 1] || null; }
+  get classList() {
+    const has = (c) => this.is('.' + c), set = (c, on) => { this.attrs.class = (this.attrs.class || '').split(/\s+/).filter((x) => x && x !== c).concat(on ? c : []).join(' '); };
+    return { contains: has, toggle: (c, on) => set(c, on === undefined ? !has(c) : on), add: (c) => set(c, true), remove: (c) => set(c, false) };
+  }
+  get className() { return this.attrs.class || ''; } set className(v) { this.attrs.class = v; }
+  get value() {
+    if ('value' in this.attrs) return this.attrs.value;
+    if (this.tag !== 'select') return '';
+    const o = this.querySelector('[selected]') || this.querySelector('option');
+    return o ? o.attrs.value : '';
+  }
+  set value(v) { this.attrs.value = String(v); }
+  get offsetParent() { return this.parentNode; }
+  focus() {} scrollIntoView() {}
+}
+['checked', 'disabled', 'hidden', 'open'].forEach((k) => Object.defineProperty(Node.prototype, k, {
+  get() { return k in this.attrs; }, set(v) { if (v) this.attrs[k] = ''; else delete this.attrs[k]; } }));
+const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
+/* `store` — fleet/*; h.hang = true: ტრანზაქცია პასუხს არ აბრუნებს. */
+async function panel(store) {
+  const root = new Node('main'), timers = [], on = {}, asked = [];
+  const h = { root, store, asked, hang: false, answer: true, leave: on, writes: [], signedOut: 0 };
+  const snap = (id) => ({ id, exists: () => !!store[id], data: () => store[id] });
+  const D = {
+    collection: (_d, n) => n, query: (c) => c, limit() {}, doc: (_d, _c, id) => id,
+    serverTimestamp: () => ({ seconds: Math.floor(Date.now() / 1000) }), deleteField: () => ({ __del: true }),
+    getDocsFromServer: (c) => Promise.resolve(c === 'fleet' ? Object.keys(store).map(snap) : []),
+    getDocFromServer: (id) => (h.offline ? new Promise(() => {}) : Promise.resolve(snap(id))),
+    runTransaction(_db, body) {
+      if (h.hang) return new Promise(() => {});
+      return body({ get: (id) => Promise.resolve(snap(id)),
+        set(id, data, opt) { h.writes.push({ id, data, opt }); store[id] = opt ? Object.assign({}, store[id], data) : data; },
+        update() {}, delete(id) { delete store[id]; } });
+    },
+  };
+  const sandbox = { window: { FH_FLEET_ADMIN: CFG, confirm(t) { asked.push(t); return h.answer; }, alert() {}, addEventListener(t, fn) { on[t] = fn; } },
+    document: { getElementById: () => root, createElement: (t) => new Node(t) }, console,
+    setTimeout(fn, ms) { const t = { fn, ms }; timers.push(t); return t; }, clearTimeout(t) { if (timers.includes(t)) timers.splice(timers.indexOf(t), 1); } };
+  vm.createContext(sandbox);
+  vm.runInContext(read('admin-common.js'), sandbox);
+  const user = { uid: 'u', email: 'a@b.ge' };
+  sandbox.window.FH_ADMIN.boot = () => Promise.resolve({ D, db: {}, auth: {}, A: { onAuthStateChanged(_a, cb) { cb(user); }, signOut() { h.signedOut += 1; } } });
+  vm.runInContext(read('admin-fleet.js'), sandbox);
+  await settle();
+  h.card = (slug) => root.querySelector('[data-slug="' + slug + '"]');
+  h.field = (slug, name) => h.card(slug).querySelector('[name="' + name + '"]');
+  h.type = (slug, name, v) => { const el = h.field(slug, name); el.value = v; h.card(slug).oninput({ target: el }); };
+  h.press = async (el) => { assert.ok(!el.disabled, 'ღილაკი გათიშულია'); el.onclick({ preventDefault() { h.stopped = true; } }); await settle(); };
+  h.save = (slug) => h.press(h.card(slug).querySelector('[data-save]'));
+  h.msg = (slug) => h.card(slug).querySelector('[data-msg]').textContent;
+  h.toggle = () => root.querySelector('[data-live]');
+  h.expire = async (ms) => { timers.filter((t) => t.ms === ms).forEach((t) => { timers.splice(timers.indexOf(t), 1); t.fn(); }); await settle(); };
+  h.unload = () => { const ev = { asked: false, preventDefault() { ev.asked = true; } }; on.beforeunload(ev); return ev.asked; };
+  return h;
+}
+const RAV = 'toyota-rav4', TUC = 'hyundai-tucson';
+
+test('გვერდი: ერთი მანქანის შენახვა დანარჩენების აკრეფილს არ ეხება', async () => {
+  const h = await panel({});
+  h.type(RAV, 'p1', '150'); h.type(TUC, 'p7', '111');
+  await h.save(RAV);
+  assert.strictEqual(h.writes.length, 1);
+  assert.strictEqual(h.writes[0].id, RAV);
+  assert.strictEqual(JSON.stringify(h.writes[0].opt), '{"mergeFields":["web"]}');
+  assert.strictEqual(h.writes[0].data.web.p1, 150);
+  assert.ok(h.msg(RAV).startsWith('✓ შენახულია'), h.msg(RAV));
+  assert.strictEqual(h.field(RAV, 'p1').value, '150');
+  assert.strictEqual(h.card(RAV).querySelector('[data-save]').disabled, true, 'შესანახი აღარაფერია');
+  assert.strictEqual(h.field(TUC, 'p7').value, '111', 'სხვა რიგის აკრეფილი რჩება');
+  assert.strictEqual(h.card(TUC).querySelector('[data-save]').disabled, false);
+});
+
+test('გვერდი: პასუხი 15 წამში არ მოვიდა — ქართული შეცდომა, ღილაკი და აკრეფილი რჩება', async () => {
+  const h = await panel({});
+  h.type(RAV, 'p1', '150'); h.hang = true;
+  await h.save(RAV);
+  assert.strictEqual(h.msg(RAV), 'ინახება…');
+  assert.strictEqual(h.field(RAV, 'p1').disabled, true);
+  assert.strictEqual(h.toggle().disabled, true, 'შენახვისას გადამრთველი გათიშულია');
+  await h.expire(15000);
+  assert.ok(h.msg(RAV).startsWith('პასუხი არ მოვიდა. არ ვიცით'), h.msg(RAV));
+  assert.ok(!/არ შეინახა/.test(h.msg(RAV)), 'რაც არ ვიცით, იმას არ ვამტკიცებთ');
+  assert.strictEqual(h.field(RAV, 'p1').value, '150');
+  assert.strictEqual(h.toggle().disabled, false);
+  h.hang = false;
+  await h.save(RAV);
+  assert.strictEqual(h.store[RAV].web.p1, 150, 'მეორე ცდა გადის');
+});
+
+test('გვერდი: შეუნახავი ცვლილებით გასვლა ჯერ კითხულობს', async () => {
+  const h = await panel({});
+  assert.strictEqual(h.unload(), false, 'არაფერი შეცვლილა');
+  h.type(RAV, 'p1', '150');
+  assert.strictEqual(h.unload(), true);
+  h.answer = false;
+  const link = h.root.querySelector('.admin-tools a'), reload = h.root.querySelector('[data-refresh]');
+  await h.press(link);
+  assert.strictEqual(h.stopped, true, '„არა" — გვერდზე ვრჩებით');
+  assert.ok(h.asked[0].includes('Toyota RAV4'), h.asked[0]);
+  await h.press(reload);
+  await h.press(h.root.querySelector('[data-out]'));
+  assert.strictEqual(h.signedOut, 0);
+  assert.strictEqual(h.field(RAV, 'p1').value, '150');
+  h.answer = true;
+  await h.press(reload);
+  assert.strictEqual(h.field(RAV, 'p1').value, '145', '„დიახ" — სია თავიდან ჩაიტვირთა');
+  h.type(RAV, 'p1', '150'); h.stopped = false;
+  await h.press(h.root.querySelector('.admin-tools a'));
+  assert.strictEqual(h.stopped, false);
+  assert.strictEqual(h.unload(), false, 'ბრაუზერი მეორედ აღარ კითხულობს');
+});
+
+test('გვერდი: გადამრთველი წერს მხოლოდ _settings-ს, მკაცრი boolean-ით, და აკრეფილს ინახავს', async () => {
+  const phone = { name: 'Hyundai Tucson', p1: 100, p7: 90, p30: 80, dep: 500, updatedAt: iso(HOUR) };
+  const h = await panel({ [TUC]: phone });
+  assert.strictEqual(h.field(TUC, 'p1').value, '130', 'გამორთული: საიტის ფასი');
+  h.type(RAV, 'p1', '150');
+  h.answer = false;
+  await h.press(h.toggle());
+  assert.strictEqual(h.writes.length, 0, '„არა" — არაფერი იწერება');
+  assert.ok(h.asked[0].includes('1 მანქანა'), h.asked[0]);
+  h.answer = true;
+  await h.press(h.toggle());
+  assert.deepStrictEqual([h.writes.length, h.writes[0].id, h.writes[0].opt], [1, '_settings', undefined]);
+  assert.strictEqual(h.writes[0].data.phoneLive, true);
+  assert.strictEqual(h.writes[0].data.updatedBy, BY);
+  assert.strictEqual(h.toggle().getAttribute('aria-checked'), 'true');
+  assert.strictEqual(h.field(TUC, 'p1').value, '100', 'ჩართული: ტელეფონის ფასი');
+  assert.strictEqual(h.field(RAV, 'p1').value, '150', 'აკრეფილი რჩება');
+  h.hang = true; h.offline = true;
+  await h.press(h.toggle());
+  await h.expire(15000); await h.expire(5000);
+  assert.strictEqual(h.toggle().getAttribute('aria-checked'), 'true', 'პასუხი არ მოვიდა — ძველი მდგომარეობა');
+  assert.ok(h.root.querySelector('[data-live-msg]').textContent.startsWith('პასუხი არ მოვიდა'));
+  h.hang = h.offline = false;
+  await h.press(h.toggle());
+  assert.strictEqual(h.store._settings.phoneLive, false);
+  assert.strictEqual(h.field(TUC, 'p1').value, '130');
+});
+
+test('ტექსტები: მანქანა, რომელსაც გვერდი აქვს, საიტიდან „არ ქრება" — იმალება', async () => {
+  const A = api();
+  const list = A.phoneList(CFG.cars, [TUCSON(HOUR, { retired: true })], NOW);
+  assert.ok(/დაიმალება/.test(list[0].effect) && /დაჯავშნა აღარ შეიძლება/.test(list[0].effect) && !/საიტიდან/.test(list[0].effect), list[0].effect);
+  const h = await panel({});
+  assert.ok(!/საიტიდან გაქრება/.test(h.root.querySelector('.fa-help').textContent));
+});
+
+(async function () {
   let failed = 0;
   for (const [name, fn] of tests) {
-    try { fn(); console.log('  ✓ ' + name); }
+    try { await fn(); console.log('  ✓ ' + name); }
     catch (e) { failed += 1; console.log('  ✗ ' + name + '\n      ' + e.message); }
   }
   console.log(failed ? `\n${failed} / ${tests.length} ჩავარდა` : `\nყველა ${tests.length} გავიდა`);

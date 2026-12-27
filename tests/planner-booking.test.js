@@ -54,8 +54,8 @@ const PTS = [
   { s: 'ananuri', n: 'ანანური', gn: 'დუშეთი', g: 'kazbegi', la: 42.16, lo: 44.70, hh: 1, r: 4.7, t: 'x', names: [] },
 ];
 const FLEET = [
-  { s: 'toyota-prius', n: 'Toyota Prius', cat: 'economy', cat_n: 'x', seats: 5, price: 75, price7: 68, cl: 145 },
-  { s: 'audi-q5', n: 'Audi Q5', cat: 'suv', cat_n: 'x', seats: 5, price: 150, price7: 140, cl: 200 },
+  { s: 'toyota-prius', n: 'Toyota Prius', cat: 'economy', cat_n: 'x', seats: 5, price: 75, price7: 68, price30: 56, cl: 145 },
+  { s: 'audi-q5', n: 'Audi Q5', cat: 'suv', cat_n: 'x', seats: 5, price: 150, price7: 140, price30: 120, cl: 200 },
 ];
 
 const CARS = { 'toyota-prius': { p1: 75, p7: 68, p30: 56, dep: 300 }, 'audi-q5': { p1: 150, p7: 140, p30: 120, dep: 700 } };
@@ -71,7 +71,7 @@ function boot(file, opts) {
     EXP: { pts: PTS, towns: [{ s: 'town:tbilisi', n: 'თბილისი', k: 'city', t: '', la: 41.7, lo: 44.8, names: [] }], chunks: {} },
     PLANNER_DATA: { fleet: FLEET, standardTours: [] },
     DOWT: words, DOAT: words, WX: null, L: chain(), innerWidth: 390,
-    FH_CFG: Object.assign({ whatsapp: '995597555565', cars: CARS }, opts.cfg), addEventListener() {}, matchMedia() { return { matches: false, addEventListener() {} }; },
+    FH_CFG: Object.assign({ whatsapp: '995597555565', cars: Object.assign({}, CARS) }, opts.cfg), addEventListener() {}, matchMedia() { return { matches: false, addEventListener() {} }; },
   };
   if (opts.booking) w.FH_BOOKING = opts.booking;
   const sandbox = Object.assign(w, {
@@ -209,6 +209,12 @@ test('/app/: ქირის დღეები იმავე წესით 
   const q = boot('app-mobile.js', { cfg: { season: { peakMonths: [7, 8], peakPercent: 15 } },
     hash: '#trip=' + encodeURIComponent('ananuri;s=' + YEAR + '-06-30;d=4') });
   assert.strictEqual(q.$('doacarprice').textContent, '3 day · 248 ₾');
+  // 30 დღიდან თვის ტარიფია, და ბარათი მას ასახელებს.
+  const m = boot('app-mobile.js', { hash: '#trip=' + encodeURIComponent('ananuri,gergeti;s=' + YEAR + '-05-10;d=2') });
+  m.$('doaend').value = YEAR + '-06-24';
+  m.$('doaend').onchange.call(m.$('doaend'));
+  assert.strictEqual(m.$('doacarprice').textContent, '45 day · 2520 ₾');
+  assert.ok(m.$('doacartiers').textContent.includes('30+: 56 ₾'), m.$('doacartiers').textContent);
 });
 
 test('დამგეგმავი შენახული თარიღებით იწყებს', () => {
@@ -222,6 +228,35 @@ test('დამგეგმავი შენახული თარიღე
   // თვეზე გრძელი ქირა: კლიენტის დასასრული არ იკვეცება.
   p = boot('workspace.js', saved(YEAR + '-05-01', YEAR + '-06-15'));
   assert.strictEqual(p.$('dowend').value, YEAR + '-06-15');
+});
+
+test('თვეზე გრძელი ქირა: დღეების მთვლელი და ბმული ნამდვილ რიცხვს წერს', () => {
+  const p = boot('workspace.js', saved(YEAR + '-05-01', YEAR + '-06-15'));
+  assert.strictEqual(p.$('dowdays').textContent, '46 day');
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 3 });
+  p.$('dowend').value = YEAR + '-06-15';
+  p.$('dowend').onchange.call(p.$('dowend'));
+  assert.strictEqual(p.$('dowend').value, YEAR + '-06-15', 'კლიენტის თარიღი არ იკვეცება');
+  assert.strictEqual(p.$('dowdays').textContent, '46 day');
+  assert.ok(decodeURIComponent(p.$('dowtrip').href).includes(';d=46;'), p.$('dowtrip').href);
+  assert.ok(card(p).includes('45 day · sum 2520 ₾'), card(p));
+  p.$('dowdaysplus').onclick();
+  assert.strictEqual(p.$('dowend').value, YEAR + '-06-16');
+  // იგივე ბმული დამგეგმავშიც იგივე თარიღებით იხსნება.
+  const q = boot('workspace.js', { hash: '#trip=' + encodeURIComponent('ananuri;s=' + YEAR + '-05-01;d=46') });
+  assert.strictEqual(q.$('dowend').value, YEAR + '-06-15');
+});
+
+test('გაუქმება თარიღებსაც აბრუნებს, არა მხოლოდ დღეების რიცხვს', () => {
+  const p = boot('workspace.js', saved(YEAR + '-05-01', YEAR + '-05-05'));
+  let undo = null;
+  const make = p.w.document.createElement;
+  p.w.document.createElement = (t) => { const e = make(t); if (t === 'button') undo = e; return e; };
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 9 });
+  assert.strictEqual(p.$('dowend').value, YEAR + '-05-09');
+  undo.onclick();
+  assert.strictEqual(p.$('dowend').value, YEAR + '-05-05');
+  assert.strictEqual(p.$('dowdays').textContent, '5 day');
 });
 
 test('უვარგისი შენახული თარიღები უგულებელყოფილია', () => {

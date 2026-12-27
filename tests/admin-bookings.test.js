@@ -22,8 +22,8 @@ const vm = require('vm');
 const COMMON = fs.readFileSync(__dirname + '/../static/admin-common.js', 'utf8');
 const SRC = fs.readFileSync(__dirname + '/../static/admin-bookings.js', 'utf8');
 
-function load() {
-  const sandbox = { window: { FH_ADMIN_CFG: { apiKey: 'x', projectId: 'p' } },
+function load(rates) {
+  const sandbox = { window: { FH_ADMIN_CFG: { apiKey: 'x', projectId: 'p', rates: rates } },
                     document: { getElementById: function () { return null; } }, console };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
@@ -65,13 +65,13 @@ test('WhatsApp ბმული: საერთაშორისო ფორ�
   const { B } = load();
   assert.strictEqual(B.waHref('+972 50 123 4567'), 'https://wa.me/972501234567');
   assert.strictEqual(B.waHref('00972501234567'), 'https://wa.me/972501234567');
-  assert.strictEqual(B.waHref('599 12 34 56'), 'https://wa.me/995599123456');
-  assert.strictEqual(B.waHref('995599123456'), 'https://wa.me/995599123456');
+  assert.strictEqual(B.waHref('599 12 34 56', 'ka'), 'https://wa.me/995599123456');
+  assert.strictEqual(B.waHref('995599123456', 'ka'), 'https://wa.me/995599123456');
   assert.strictEqual(B.waHref('09123456789'), '', 'ქვეყნის კოდის გარეშე უცხო ნომერს არ ვიგონებთ');
   assert.strictEqual(B.waHref(''), '');
 });
 
-test('ქვეყნის კოდის გარეშე: 995 მხოლოდ ქართულ (ან უენო) მოთხოვნაზე; სხვაზე — შენიშვნა და არა უცხო ადამიანის WhatsApp', () => {
+test('ქვეყნის კოდის გარეშე: 995 მხოლოდ ქართულ მოთხოვნაზე; სხვაზე — შენიშვნა და არა უცხო ადამიანის WhatsApp', () => {
   const { B } = load();
   const at = (phone, lang) => B.view('x', doc({ phone: phone, lang: lang }), Date.now());
   for (const [lang, phone, tel] of [
@@ -81,6 +81,9 @@ test('ქვეყნის კოდის გარეშე: 995 მხოლ
     ['fa', '۰۹۱۲۳۴۵۶۷۸۹', 'tel:09123456789'],
     ['ru', '8 916 123-45-67', 'tel:89161234567'],
     ['en', '995599123456', 'tel:995599123456'],
+    /* ენა აკლია: მინიმალური ჩანაწერი ნებისმიერი გვერდიდან მოდის — ქვეყანა უცნობია. */
+    [undefined, '50 123 4567', 'tel:501234567'],
+    ['', '599 12 34 56', 'tel:599123456'],
   ]) {
     const v = at(phone, lang);
     assert.strictEqual(v.wa, '', lang + ' ' + phone);
@@ -88,7 +91,7 @@ test('ქვეყნის კოდის გარეშე: 995 მხოლ
     assert.strictEqual(v.noCode, true, lang + ' ' + phone);
     assert.ok(B.phoneHtml(v).includes('ქვეყნის კოდი აკლია'), B.phoneHtml(v));
   }
-  for (const lang of ['ka', undefined, '']) {
+  for (const lang of ['ka']) {
     const v = at('599 12 34 56', lang);
     assert.strictEqual(v.wa, 'https://wa.me/995599123456', String(lang));
     assert.strictEqual(v.noCode, false);
@@ -134,6 +137,28 @@ test("მანქანის გარეშე ('any') და ფასის
   const w = B.view('id3', doc({ carName: '', carSlug: 'audi-q5', days: undefined }), Date.now());
   assert.strictEqual(w.car, 'audi-q5');
   assert.strictEqual(w.dates, '25.01.2027 → 28.01.2027');
+});
+
+test('ენის გარეშე მოთხოვნა: ბარათზე „ქვეყანა უცნობია" წერია', () => {
+  const { B } = load();
+  assert.ok(B.view('x', doc({ lang: undefined }), Date.now()).langLabel.includes('ქვეყანა უცნობია'));
+  assert.strictEqual(B.view('x', doc({ lang: 'he' }), Date.now()).langLabel, 'עברית');
+});
+
+test('დაბალი ფასი: გაფრთხილება მხოლოდ მაშინ, როცა დღიური ფასი ჩაშენებულ უმცირესზე ნაკლებია', () => {
+  const { B } = load({ 'toyota-prius': 56 });
+  const low = (o) => B.view('x', doc(o), Date.now()).lowPrice;
+  const TEXT = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ';
+  assert.strictEqual(low({ dailyRateGel: 1 }), TEXT);
+  assert.strictEqual(low({ dailyRateGel: 55.9 }), TEXT);
+  assert.strictEqual(low({ dailyRateGel: 56 }), '');
+  assert.strictEqual(low({ dailyRateGel: 75 }), '');
+  assert.strictEqual(low({ carSlug: 'any', dailyRateGel: 1 }), '', 'მანქანის გარეშე');
+  assert.strictEqual(low({ carSlug: 'constructor', dailyRateGel: 1 }), '');
+  assert.strictEqual(low({ carSlug: 'audi-q5', dailyRateGel: 1 }), '', 'ამ მანქანის ტარიფი არ ვიცით');
+  assert.strictEqual(low({ dailyRateGel: 0, rentalGel: 0, priceSource: 'none' }), '', 'ფასის გარეშე');
+  assert.strictEqual(low({ dailyRateGel: undefined, rentalGel: undefined }), '', 'მინიმალური ჩანაწერი');
+  assert.strictEqual(load().B.view('x', doc({ dailyRateGel: 1 }), Date.now()).lowPrice, '', 'ტარიფები გვერდზე არ არის');
 });
 
 test('created: Firestore Timestamp, {seconds}, ISO სტრიქონი და არარსებული', () => {

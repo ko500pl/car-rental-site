@@ -62,11 +62,11 @@
   }
   /* WhatsApp-ს საერთაშორისო ნომერი სჭირდება. ვიცით მხოლოდ ორი რამ: „+"/„00"-ით
      დაწყებული ნომერი უკვე საერთაშორისოა, და 5-ით დაწყებული 9 ციფრი ქართული
-     მობილურია — მაგრამ მხოლოდ ქართულ გვერდზე: ისრაელის, ემირატებისა და საუდის
+     მობილურია — მაგრამ მხოლოდ ქართულ გვერდზე (ენა აკლია — ქვეყანა უცნობია): ისრაელის, ემირატებისა და საუდის
      მობილურიც 5-ით იწყება და 9 ციფრია, ამიტომ სხვა ენაზე 995-ის მიწერა უცხო
      ადამიანს მისწერდა. დანარჩენს კოდს არ ვუგონებთ — ბმულის ნაცვლად შენიშვნაა. */
   function hasCode(phone) { return /^(\+|00)/.test(digits(phone)); }
-  function georgian(lang) { return !lang || lang === 'ka'; }
+  function georgian(lang) { return lang === 'ka'; }
   function waHref(phone, lang) {
     var d = digits(phone);
     if (!d || (!hasCode(phone) && !georgian(lang))) return '';
@@ -91,6 +91,15 @@
   }
   function gel(v) { return Math.round(Number(v) || 0) + ' ₾'; }
 
+  /* ფასი კლიენტის ბრაუზერიდან მოდის და წესები მხოლოდ ტიპსა და ჭერს ამოწმებს.
+     build-ის უმცირეს დღიურ ტარიფზე იაფი მოთხოვნა ყალბი შეიძლება იყოს (ან პატრონმა
+     თვითონ დაუწია ფასს პანელში) — ამიტომ ეს მხოლოდ შენიშვნაა. */
+  var LOW = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ';
+  function lowPrice(d) {
+    var rate = Number(d.dailyRateGel), least = Number(((window.FH_ADMIN_CFG || {}).rates || {})[d.carSlug]);
+    return rate > 0 && rate < least ? LOW : '';
+  }
+
   /* Firestore-ის დოკუმენტი → ის, რაც ბარათზე იწერება. */
   function view(id, d, now) {
     d = d || {};
@@ -110,6 +119,7 @@
       car: String(d.carName || '') || (slug && slug !== 'any' ? slug : 'მოდელი არ არის არჩეული'),
       dates: fmtDay(d.start) + ' → ' + fmtDay(d.end) + (days ? ' · ' + days + ' დღე' : ''),
       price: priced ? gel(rental) + ' ქირა' + (deposit > 0 ? ' + ' + gel(deposit) + ' დეპოზიტი' : '') : 'ფასი არ იყო ნაჩვენები',
+      lowPrice: priced ? lowPrice(d) : '',
       priceSource: priced ? (PRICE_SOURCE[d.priceSource] || '') : '',
       created: created,
       createdText: createdText(created, now),
@@ -124,7 +134,7 @@
       flight: String(d.flight || ''),
       withDriver: d.withDriver === true,
       notes: String(d.notes || ''),
-      langLabel: LANGS[d.lang] || String(d.lang || ''),
+      langLabel: LANGS[d.lang] || String(d.lang || 'არ ჩანს — ქვეყანა უცნობია'),
       pageUrl: /^https?:\/\//.test(String(d.pageUrl || '')) ? String(d.pageUrl) : '',
       plate: String(d.assignedPlate || '')
     };
@@ -323,6 +333,7 @@
         line('მანქანა', v.car) +
         line('თარიღები', v.dates) +
         line('ფასი', v.price + (v.priceSource ? ' · ' + v.priceSource : '')) +
+        (v.lowPrice ? '<p class="bk-nocode">' + esc(v.lowPrice) + '</p>' : '') +
         line('აღება', v.pickup) + line('დაბრუნება', v.dropoff) + line('რეისი', v.flight) +
         (v.withDriver ? line('მძღოლი', 'მძღოლით სჭირდება') : '') +
         line('შენიშვნა', v.notes) +

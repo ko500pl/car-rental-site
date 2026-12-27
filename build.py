@@ -239,8 +239,9 @@ def _trim_title(title, limit=70):
     out = " ".join(parts).strip(" \t—–·|,")
     return out or title
 # ══════════════════════════════════════════════ ფასის დანამატები (გამჭვირვალობა)
-# წყარო: content/settings/booking.yml → season: / young_driver:.
-# იგივე ციფრები მიდის FH_CFG-ში (JS) და ჩანს ავტომობილისა და ავტოპარკის გვერდზე.
+# წყარო: content/settings/booking.yml → season:. იგივე ციფრები მიდის FH_CFG-ში (JS)
+# და ჩანს ავტომობილისა და ავტოპარკის გვერდზე. ახალგაზრდა მძღოლის დანამატი აქ არ
+# არის: მისი ერთადერთი წყარო Terms-ის ცხრილია (იხ. young_driver_rows).
 def _bk_int(section, key, default):
     v = (BOOKING.get(section) or {}).get(key)
     try:
@@ -254,12 +255,6 @@ SEASON_CFG = {
     "peakMonths": ([int(m) for m in _PEAK_MONTHS]
                    if isinstance(_PEAK_MONTHS, (list, tuple)) and _PEAK_MONTHS else [7, 8]),
     "peakPercent": _bk_int("season", "peak_percent", 15),
-    "holidayPercent": _bk_int("season", "holiday_percent", 10),
-}
-YOUNG_DRIVER_CFG = {
-    "underAge": _bk_int("young_driver", "under_age", 27),
-    "minGel": _bk_int("young_driver", "min_gel", 15),
-    "maxGel": _bk_int("young_driver", "max_gel", 25),
 }
 
 PAGES = {os.path.splitext(os.path.basename(p))[0]: load(p)
@@ -341,6 +336,61 @@ ROUTES = {os.path.splitext(os.path.basename(p))[0]: load(p)
 ROUTES_ALL = ROUTES
 ROUTES = {k: v for k, v in ROUTES.items() if is_public(v)}
 ROUTES = dict(sorted(ROUTES.items(), key=lambda kv: kv[1].get("order", 999)))
+
+
+
+def young_driver_rows(pages):
+    """Terms-ის ასაკის ცხრილი → {კატეგორია: (წლიდან, წლამდე, ₾ დღეში) ან None}.
+
+    Terms ხელშეკრულებაა, ამიტომ ციფრი სხვაგან არსად წერია. რიგს მანქანის
+    კატეგორიასთან ინგლისური სახელი აკავშირებს (categories.yml-ის `en`), ენებს
+    შორის კი — რიგის ნომერი. ცხრილი, რომელიც ვეღარ იკითხება ან ენებს შორის
+    განსხვავდება, build-ს აჩერებს: ჩუმად გამქრალი ან არასწორი თანხა უარესია."""
+    amount = re.compile(r"^\s*(\d+)\s*₾\D*(\d+)\D+(\d+)\D*$")
+    found = {}
+    for lang, page in pages.items():
+        tables = []
+        for block in page.get("blocks") or []:
+            rows = block.get("rows") if block.get("type") == "table" else None
+            cells = [[str(x).strip() for x in r["cells"]] for r in rows or []]
+            if any(amount.match(c[-1]) for c in cells):
+                tables.append(cells)
+        if len(tables) != 1:
+            raise ValueError(f"terms.yml [{lang}]: young-driver table not found")
+        parsed = []
+        for cells in tables[0]:
+            m = amount.match(cells[-1])
+            if not m and cells[-1] not in ("—", "–", "-"):
+                raise ValueError(f"terms.yml [{lang}]: cannot read {cells[-1]!r}")
+            parsed.append((int(m[2]), int(m[3]), int(m[1])) if m else None)
+        found[lang] = ([c[0] for c in tables[0]], parsed)
+    names, rows = found["en"]
+    for lang, (_names, other) in found.items():
+        if other != rows:
+            raise ValueError(f"terms.yml [{lang}]: young-driver table differs from [en]")
+    by_name = {c["en"]: c["key"] for c in CATS}
+    unknown = [n for n in names if n not in by_name]
+    if unknown:
+        raise ValueError(f"terms.yml [en]: no car category is called {unknown}")
+    return {by_name[n]: row for n, row in zip(names, rows)}
+
+
+YOUNG_DRIVER = young_driver_rows(PAGES["terms"])
+YOUNG_DRIVER_NOTE = {
+    "en": "Drivers aged {a}–{b} pay a young-driver surcharge of {n} GEL per day.",
+    "ka": "{a}–{b} წლის მძღოლს ემატება ახალგაზრდა მძღოლის დანამატი — {n} ₾ დღეში.",
+    "ru": "Для водителей {a}–{b} лет действует доплата за молодого водителя — {n} ₾ в день.",
+    "he": "לנהגים בני {a}–{b} חלה תוספת נהג צעיר של {n} ₾ ליום.",
+    "ar": "للسائقين بعمر {a}–{b} سنة رسوم سائق شاب قدرها {n} ₾ في اليوم.",
+    "fa": "برای رانندگان {a} تا {b} ساله، هزینهٔ رانندهٔ جوان {n} ₾ در روز اضافه می‌شود.",
+}
+
+
+def young_driver_note(lang, category):
+    """ერთი წინადადება ამ კატეგორიის მანქანაზე; დანამატი არ არის — ცარიელი."""
+    row = YOUNG_DRIVER.get(category)
+    return YOUNG_DRIVER_NOTE[lang].format(a=row[0], b=row[1], n=row[2]) if row else ""
+
 
 # რეალურად ხელმისაწვდომი ენები (თარგმანის მიხედვით)
 LANGS = [l for l in ALL_LANGS if l in UI and l in META and l in PLANNER_LANGS
@@ -596,36 +646,40 @@ _MONTH_NAMES = {
 }
 
 SURCHARGE_LABEL = {
-    "ka": "სეზონური და ასაკობრივი დანამატი",
-    "en": "Seasonal & young-driver surcharge",
-    "ru": "Сезонная и возрастная доплата",
-    "fa": "افزایش فصلی و رانندهٔ جوان",
-    "he": "תוספת עונתית ותוספת נהג צעיר",
-    "ar": "الرسوم الموسمية ورسوم السائق الشاب",
+    "ka": "სეზონური დანამატი",
+    "en": "Seasonal surcharge",
+    "ru": "Сезонная доплата",
+    "fa": "افزایش فصلی",
+    "he": "תוספת עונתית",
+    "ar": "الرسوم الموسمية",
 }
 
 SURCHARGE_SHORT = {
-    "ka": "{months}: +{p}% · {age} წლამდე: +{min}–{max} ₾/დღე",
-    "en": "{months}: +{p}% · under {age}: +{min}–{max} GEL/day",
-    "ru": "{months}: +{p}% · до {age} лет: +{min}–{max} ₾/сут",
-    "fa": "{months}: +{p}٪ · زیر {age} سال: +{min}–{max} لاری/روز",
-    "he": "{months}: {p}%+ · מתחת לגיל {age}: +{min}–{max} ₾/יום",
-    "ar": "{months}: +{p}٪ · دون {age}: +{min}–{max} لاري/يوم",
+    "ka": "{months}: +{p}%",
+    "en": "{months}: +{p}%",
+    "ru": "{months}: +{p}%",
+    "fa": "{months}: +{p}٪",
+    "he": "{months}: {p}%+",
+    "ar": "{months}: +{p}٪",
 }
 
 SURCHARGE_NOTE = {
-    "ka": "სეზონური კოეფიციენტი ({months}) — დღიურ ტარიფზე +{p}%. ახალგაზრდა მძღოლის "
-          "დანამატი ({age} წლამდე) — {min}–{max} ₾ დღეში. ორივე ჯავშნის დადასტურებამდე ჩანს.",
-    "en": "Seasonal rate ({months}): +{p}% on the daily price. Young-driver surcharge "
-          "(under {age}): {min}–{max} GEL per day. Both are shown before you confirm.",
-    "ru": "Сезонный коэффициент ({months}): +{p}% к дневному тарифу. Надбавка молодого "
-          "водителя (до {age} лет): {min}–{max} ₾ в сутки. И то и другое видно до подтверждения.",
-    "fa": "ضریب فصلی ({months}): +{p}٪ روی نرخ روزانه. هزینهٔ رانندهٔ جوان (زیر {age} سال): "
-          "{min}–{max} لاری در روز. هر دو پیش از تأیید رزرو نمایش داده می‌شود.",
-    "he": "תוספת עונתית ({months}): {p}%+ על המחיר היומי. תוספת נהג צעיר (מתחת לגיל {age}): "
-          "{min}–{max} ₾ ליום. שתיהן מוצגות לפני אישור ההזמנה.",
-    "ar": "معامل موسمي ({months}): +{p}٪ على السعر اليومي. رسوم السائق الشاب (دون {age} عامًا): "
-          "{min}–{max} لاري يوميًا. يُعرض كلاهما قبل تأكيد الحجز.",
+    "ka": "სეზონური კოეფიციენტი ({months}) — დღიურ ტარიფზე +{p}%. ჯავშნის დადასტურებამდე ჩანს.",
+    "en": "Seasonal rate ({months}): +{p}% on the daily price. It is shown before you confirm.",
+    "ru": "Сезонный коэффициент ({months}): +{p}% к дневному тарифу. Виден до подтверждения.",
+    "fa": "ضریب فصلی ({months}): +{p}٪ روی نرخ روزانه. پیش از تأیید رزرو نمایش داده می‌شود.",
+    "he": "תוספת עונתית ({months}): {p}%+ על המחיר היומי. היא מוצגת לפני אישור ההזמנה.",
+    "ar": "معامل موسمي ({months}): +{p}٪ على السعر اليومي. يُعرض قبل تأكيد الحجز.",
+}
+
+# მოდელი დაჯავშნილია, გარანტირებული კი კლასია — იგივე, რასაც ავტოპარკის გვერდი ამბობს.
+SIMILAR_CAR = {
+    "en": "or a similar car of the same class",
+    "ka": "ან იმავე კლასის მსგავსი მანქანა",
+    "ru": "или аналогичный автомобиль того же класса",
+    "he": "או רכב דומה מאותה קטגוריה",
+    "ar": "أو سيارة مماثلة من الفئة نفسها",
+    "fa": "یا خودروی مشابه از همان کلاس",
 }
 
 
@@ -642,9 +696,7 @@ def peak_months_label(lang):
 
 
 def surcharge_fmt(tpl, lang):
-    return tpl.format(months=peak_months_label(lang), p=SEASON_CFG["peakPercent"],
-                      age=YOUNG_DRIVER_CFG["underAge"], min=YOUNG_DRIVER_CFG["minGel"],
-                      max=YOUNG_DRIVER_CFG["maxGel"])
+    return tpl.format(months=peak_months_label(lang), p=SEASON_CFG["peakPercent"])
 
 
 def surcharge_note_html(lang, cls="pricenote"):
@@ -1390,7 +1442,6 @@ def shell(lang, current, head, body, depth, tail="", bar=True, car=None):
         cfg["cars"] = CAR_PRICES
         # ფასის დანამატები — booking.js აჩვენებს ფასის გამოთვლისას (booking.yml-იდან).
         cfg["season"] = SEASON_CFG
-        cfg["youngDriver"] = YOUNG_DRIVER_CFG
         cfg["whatsapp"] = str(SITE.get("whatsapp") or SITE.get("mobile_e164")
                               or SITE.get("phone_e164", "")).replace("+", "").replace(" ", "")
         cfg["siteUrl"] = SITE_URL
@@ -1408,6 +1459,10 @@ def shell(lang, current, head, body, depth, tail="", bar=True, car=None):
         # are global (header account state + shared UI); booking.js is needed
         # wherever a booking CTA exists; community.js only on the community page.
         _needs_booking = current in ("index", "fleet", "map", "planner", "account", "contact")
+        if _needs_booking:
+            # დიალოგის „ახალგაზრდა მძღოლის" სტრიქონი: მზა წინადადება კატეგორიით.
+            cfg["youngDriver"] = {k: young_driver_note(lang, k) for k, row in YOUNG_DRIVER.items() if row}
+            cfg["carCats"] = {slug: c["category"] for slug, c in CARS.items()}
         _needs_community = current == "community"
         # The live catalogue only has somewhere to draw on the fleet page,
         # which is the one page with a grid per category and a catch-all
@@ -1479,9 +1534,9 @@ def inquiry_widget(lang, context=""):
 <button class="booking-close" type="button" data-booking-close aria-label="{E(tx[10])}">×</button><div class="booking-brand">{brand}</div>
 <form class="inquiry-mini" data-inquiry name="rental-inquiry" novalidate data-lang="{lang}">
 <input type="hidden" name="context" value="{E(context)}"><input type="hidden" name="requested_car" value=""><input type="hidden" name="car_slug" value=""><input type="hidden" name="page_url" value=""><p class="hp" hidden aria-hidden="true"><input type="text" name="rq_ref7" value="" tabindex="-1" autocomplete="off" aria-hidden="true"></p>
-<h2 id="booking-title-{lang}">{E(tx[0])}</h2><p class="booking-lead">{E(tx[9])}</p><div class="booking-choice" data-booking-choice hidden><small>{E(tx[1])}</small><strong></strong></div><p class="booking-off" data-car-off role="status" hidden></p>
+<h2 id="booking-title-{lang}">{E(tx[0])}</h2><p class="booking-lead">{E(tx[9])}</p><div class="booking-choice" data-booking-choice hidden><small>{E(tx[1])}</small><strong></strong><small style="font-size:13px">{E(SIMILAR_CAR[lang])}</small></div><p class="booking-off" data-car-off role="status" hidden></p>
 <div class="inquiry-grid">{field("start", tx[2], 'type="date" required')}{field("end", tx[3], 'type="date" required')}
-<p class="inquiry-quote" data-quote aria-live="polite"></p>
+<p class="inquiry-quote" data-quote aria-live="polite"></p><p class="inquiry-note" data-young-note style="font-size:13px;color:var(--muted)" hidden></p>
 {field("name", tx[4], 'required autocomplete="name" maxlength="120"')}{field("phone", tx[5], 'type="tel" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32" placeholder="' + phone_hint + '"')}{field("email", tx[11], 'type="email" inputmode="email" autocomplete="email" dir="ltr" maxlength="160"')}{field("pickup", tx[12], 'autocomplete="off" maxlength="160"')}{field("dropoff", tx[13], 'autocomplete="off" maxlength="160"')}<label class="inquiry-notes inquiry-driver"><input type="checkbox" name="with_driver" value="1"> {E(tx[14])}</label><div class="inquiry-field inquiry-notes"><label>{E(tx[6])}<textarea name="notes" rows="2" maxlength="2000" aria-describedby="bk-err-notes"></textarea></label><span class="inquiry-err" id="bk-err-notes" data-err="notes"></span></div></div>
 <div class="inquiry-foot"><p class="inquiry-status" role="status" aria-live="polite"></p>
 <div class="inquiry-fail" data-inquiry-fail hidden><a class="btn wa" data-fail-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a><a class="btn ghost" href="tel:{E(SITE["phone_e164"])}"><bdi dir="ltr">{E(SITE["phone"])}</bdi></a></div>
@@ -1886,6 +1941,9 @@ def render_car(lang, slug, c):
     prices += (f'<tr><th scope="row">{E(SURCHARGE_LABEL[lang])}</th>'
                f'<td>{E(surcharge_fmt(SURCHARGE_SHORT[lang], lang))}</td></tr>')
 
+    _young = young_driver_note(lang, c["category"])
+    young = f'<p class="pricenote" data-young-line>{E(_young)}</p>\n' if _young else ""
+
     feats = "".join(f"<li>{inline(x, lang)}</li>" for x in L.get("features", []))
     body_html = render_md(L.get("body", ""), lang)
 
@@ -1898,13 +1956,14 @@ def render_car(lang, slug, c):
 <div>
 <div class="pricebox"><span class="big" data-price-of="{E(slug)}" data-price-key="p1">{E(money(c['price_1_6']))} <small>/ {E(SPECS['units']['day'][lang])}</small></span></div>
 {surcharge_note_html(lang)}
-<div class="tbl-wrap"><table class="spec"><tbody>{"".join(rows)}</tbody></table></div>
+{young}<div class="tbl-wrap"><table class="spec"><tbody>{"".join(rows)}</tbody></table></div>
 <div class="tbl-wrap"><table class="spec"><caption>{E(u['ui']['price_table'])}</caption><tbody>{prices}</tbody></table></div>
 <ul>{feats}</ul>
 </div></div>
 <div class="article">{body_html}</div>
 <div class="cta"><h2>{E(u['ui']['book_title'])}</h2><p>{inline(u['ui']['book_text'], lang)}</p>
 <button class="btn booking-hero-cta" type="button" data-booking-open data-car="{E(slug)}" data-car-name="{E(L['name'])}">{E(BOOKING_TEXT[lang]['book'])}</button>
+<p style="margin-top:8px">{E(SIMILAR_CAR[lang])}</p>
 <div class="row"><a class="btn ghost" href="{page_url(lang,'contact',False)}">{E(u['nav']['contact'])}</a>
 <a class="btn ghost" href="{page_url(lang,'fleet',False)}">{E(u['nav']['fleet'])}</a></div></div>
 </div></section>"""
@@ -3148,6 +3207,7 @@ def fleet_for_planner(lang):
             "rank": CAT_RANK.get(c["category"], 1),
             "seats": int(str(c["seats"]).split("-")[0].split("+")[0] or 5),
             "price": int(c["price_1_6"]), "price7": int(c["price_7_29"]),
+            "price30": int(CAR_PRICES[s]["p30"]),
             "priceUsd": gel_to_usd(c["price_1_6"]),
             "price7Usd": gel_to_usd(c["price_7_29"]),
             "fuel": str(c.get("fuel_100km", "")),
@@ -5982,7 +6042,6 @@ def render_app_page(lang):
     fh_cfg["plannerUrl"] = page_url(lang, "map", False) + "#planner"
     fh_cfg["siteUrl"] = SITE_URL
     fh_cfg["season"] = SEASON_CFG
-    fh_cfg["youngDriver"] = YOUNG_DRIVER_CFG
     fh_cfg["whatsapp"] = str(SITE.get("whatsapp") or SITE.get("mobile_e164")
                              or SITE.get("phone_e164", "")).replace("+", "").replace(" ", "")
     fh_cfg["t"] = {k: u["ui"][k] for k in (
@@ -6414,6 +6473,8 @@ def render_booking_admin():
     the real admin account, so nobody could see a request anywhere. See
     `static/admin-bookings.js` for what the page does and does not do."""
     cfg = admin_firebase_cfg()
+    # თითო მანქანის უმცირესი დღიური ტარიფი: მასზე იაფ მოთხოვნას გვერდი ნიშნავს.
+    cfg["rates"] = {slug: min(p["p1"], p["p7"], p["p30"]) for slug, p in CAR_PRICES.items()}
     return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>ჯავშნის მოთხოვნები — RentUp</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">

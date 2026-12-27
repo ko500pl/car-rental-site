@@ -105,6 +105,8 @@ async function check(label, expectAllow, p) {
   /* მინიმალური ჩანაწერი: booking.js მას ერთხელ, იმავე id-ით გზავნის, თუ წესებმა სრული უარყო. */
   const least = (uid) => ({ uid, carSlug: 'toyota-prius', start: '2027-01-25', end: '2027-01-28', days: 3, name: 'Test Customer', phone: '+995500000000', status: 'pending', paymentStatus: 'required' });
   await check('მინიმალური ჩანაწერი (მხოლოდ სავალდებულო ველები + created)', true, create(tA, 'bookings/m1', least(A), ['created']));
+  for (const l of ['ka', 'en', 'ru', 'fa', 'he', 'ar']) await check('მინიმალური, ენით (' + l + ') — როგორც booking.js წერს', true, create(tA, 'bookings/ml_' + l, Object.assign(least(A), { lang: l }), ['created']));
+  await check('მინიმალური, უცნობი ენით', false, create(tA, 'bookings/ml_x', Object.assign(least(A), { lang: 'xx' }), ['created']));
   await check('მინიმალური, ერთი და იგივე დღე (days 1)', true, create(tA, 'bookings/m2', Object.assign(least(A), { end: '2027-01-25', days: 1 }), ['created']));
   await check('მინიმალური, სხვისი uid', false, create(tA, 'bookings/m3', least(O), ['created']));
   await check('მინიმალური, შესვლის გარეშე', false, create(null, 'bookings/m4', least(A), ['created']));
