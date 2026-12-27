@@ -2484,6 +2484,54 @@ html[dir="rtl"] .road-pass-brand img{{object-position:right center}}
   .lang-nav:focus-within{{outline:3px solid var(--accent);outline-offset:2px}}
   .lang-short{{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:600;color:var(--ink)}}
   .lang-nav select{{position:absolute;inset:-1px;width:62px;height:44px;opacity:0;font-size:16px}}
+  .head-top .logo{{min-height:44px}}
+  .head-top .authlink .ava{{margin-inline-start:0}}
+  /* დამგეგმავი (/map/): ყველა მართვა ≥44px. `.dow` წინსართი საბაზო და 640px-ის
+     წესებს სპეციფიკურობით ჯობნის. */
+  .dow .dow-f input,.dow .dow-f select,.dow .dow-fbtn,.dow .dow-filters input[type=search],
+  .dow .dow-selrow select,.dow .dow-ret select,.dow .dow-ret input,.dow .dow-tf select,
+  .dow .dow-drawerhead input,.dow .dow-car-sel{{height:44px}}
+  .dow .dow-tf select,.dow .dow-drawerhead input,.dow .dow-car-sel{{font-size:16px}}
+  .dow .dow-btn.sm,.dow .dow-bydaybtn,.dow .dow-tabs button,.dow .dow-chip,
+  .dow .dow-mapbtns button,.dow .dow-undo,.dow .dow-ditem-b .a,.dow .dow-ditem-b .v{{height:44px}}
+  .dow .dow-chip,.dow .dow-undo{{min-width:44px}}
+  .dow .dow-tour-in button{{height:auto;min-height:44px;padding-block:6px}}
+  .dow .dow-ditem-link{{display:inline-flex;align-items:center;min-height:44px}}
+  .dow .dow-grab{{display:grid;place-items:center;min-height:44px}}
+  .dow .dow-info,.dow .dow-tourchip button,.dow .dow-dayrow button,.dow .dow-stop button,
+  .dow .dow-dhead button,.dow .dow-dh-r button{{flex:0 0 auto;width:44px;height:44px}}
+  .dow .dow-info{{margin-top:0;margin-inline-end:-8px}}
+  /* მონიშვნის ველი: 44px-იანი შეხების არე, ნახატი კვლავ 18px. */
+  .dow .dow-place>input[type=checkbox]{{appearance:none;-webkit-appearance:none;display:grid;
+    place-items:center;width:44px;height:44px;margin:4px -10px 0;background:transparent;border:0;
+    cursor:pointer}}
+  .dow .dow-place>input[type=checkbox]:first-child{{margin-inline-start:-12px}}
+  .dow .dow-place>input[type=checkbox]::before{{content:"";grid-area:1/1;width:18px;height:18px;
+    box-sizing:border-box;border:2px solid #8ba0b2;border-radius:4px;background:#fff}}
+  .dow .dow-place>input[type=checkbox]:checked::before{{border-color:var(--accent);background:var(--accent)}}
+  .dow .dow-place>input[type=checkbox]:checked::after{{content:"";grid-area:1/1;width:5px;height:10px;
+    box-sizing:border-box;border:solid #fff;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}}
+  .dow .dow-step{{height:46px;grid-template-columns:44px minmax(0,1fr) 44px}}
+  .dow .dow-budstep{{height:46px;grid-template-columns:44px 60px 44px}}
+  /* რიგები იკეცება: ru/ka ტექსტი 320px-ზე მარჯვნივ იჭრებოდა. */
+  .dow .dow-bud,.dow .dow-tripbtns,.dow .dow-ret{{flex-wrap:wrap;min-width:0;max-width:100%}}
+  .dow .dow-ret select{{min-width:0;max-width:100%}}
+  /* სამი 44px-იანი ღილაკი სახელს აღარ ტოვებდა ადგილს — მეორე რიგში გადადის. */
+  .dow .dow-routepanel .dow-stop{{flex-wrap:wrap}}
+  .dow .dow-routepanel .dow-stop b{{flex:1 1 calc(100% - 40px)}}
+  .dow .dow-mapcol .leaflet-bar a{{width:44px;height:44px;line-height:44px}}
+  .dow .dow-detail{{top:66px;width:min(308px,calc(100% - 20px));z-index:1001}}
+  .dow .dow-status{{top:106px;left:66px;right:8px;transform:none;line-height:1.35}}
+  /* 44px-იანი ზუმი ზედა რიგის პირველ გაჩერებას ფარავდა — რიგის ქვემოთ ჩადის. */
+  .dow .dow-mapcol .leaflet-top.leaflet-left{{top:60px}}
+  /* ფილტრები გაიზარდა — სიას ორი ბარათის ადგილი მაინც უნდა დარჩეს. */
+  .dow .dow-places{{max-height:80vh}}
+  /* „არჩეული N" ქვემოთ მოტივტივე მანქანის ბარათის „დაჯავშნას" ფარავდა. */
+  .dow .dow-selpill{{top:66px;bottom:auto}}
+}}
+@media(max-width:400px){{
+  /* ორ სვეტში 44+44px ღილაკებს შორის რიცხვს ადგილი აღარ რჩებოდა. */
+  .dow .dow-f:has(>.dow-step),.dow .dow-f:has(>#dowtransport){{grid-column:1/-1}}
 }}
 @media(max-width:640px){{
   .dow-intro-b{{flex-wrap:wrap;width:100%;margin-inline-start:0}}
