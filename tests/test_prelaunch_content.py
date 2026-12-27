@@ -149,10 +149,7 @@ class ContactChannelTests(_Pages):
                 blob = json.dumps(build.PAGES[name][lang], ensure_ascii=False).replace('\\"', '"')
                 found += [(name, lang, m) for m in EMAIL_WORD.findall(blob)]
         for lang in build.LANGS:
-            # The terms still promise to send the sample agreement by e-mail:
-            # that is the company writing to the customer, not the reverse.
-            blocks = [b for b in build.PAGES["terms"][lang]["blocks"] if b["type"] != "cta"]
-            blob = json.dumps(blocks, ensure_ascii=False).replace('\\"', '"')
+            blob = json.dumps(build.PAGES["terms"][lang]["blocks"], ensure_ascii=False).replace('\\"', '"')
             found += [("terms", lang, m) for m in EMAIL_WORD.findall(blob)]
             blob = json.dumps([v.get(lang) for v in build.SEO_CAR_RENTAL["durations"].values()],
                               ensure_ascii=False).replace('\\"', '"')

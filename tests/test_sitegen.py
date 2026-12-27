@@ -1,6 +1,8 @@
 import re
 import unittest
+from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 import build
 from sitegen.validation import is_public, validate
@@ -8,9 +10,12 @@ from sitegen.validation import is_public, validate
 
 class CurrencyTests(unittest.TestCase):
     def test_requested_rounding_examples(self):
-        self.assertEqual(build.gel_to_usd(75), 30)
-        self.assertEqual(build.gel_to_usd(145), 60)
-        self.assertEqual(build.gel_to_usd(330), 130)
+        # Whole dollars since 27 Dec 2026 (it was the nearest ten); the rate is
+        # pinned because the National Bank publishes a new one every day.
+        with mock.patch.object(build, "USD_RATE", Decimal("2.6")):
+            self.assertEqual(build.gel_to_usd(75), 29)
+            self.assertEqual(build.gel_to_usd(145), 56)
+            self.assertEqual(build.gel_to_usd(330), 127)
 
     def test_rental_price_tiers(self):
         car = {"price_1_6": 100, "price_7_29": 90, "price_30": 80}

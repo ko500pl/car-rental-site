@@ -77,9 +77,9 @@ en:
   - - Founded
     - '2019'
   - - Fleet size
-    - 17 vehicles in 6 categories, average age 4 years
+    - 17 vehicles in 6 categories
   - - Daily rate from
-    - 75 GEL (~28 USD) for economy class
+    - '{price:economy} GEL (~{usd:economy} USD) for economy class'
   - - Locations
     - Tbilisi head office plus Tbilisi (TBS), Kutaisi (KUT) and Batumi (BUS) airports — 6 pickup points
       in total
@@ -96,7 +96,7 @@ en:
     - 15 GEL/day for ages 23–25 on crossover/SUV/minivan; 25 GEL/day for ages 25–27 on business
       class/4x4
   - - Deposit
-    - 300–1,200 GEL depending on category, blocked on card and released within 3 business days
+    - 300–1,200 GEL depending on category, blocked on a card or taken in cash, and released within 3 business days
   - - Cross-border
     - Armenia (150 GEL) and Turkey (250 GEL, selected categories) allowed with permit arranged at
       least 48 hours ahead; Azerbaijan and Russia prohibited

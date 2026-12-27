@@ -52,7 +52,7 @@ deposit:
   # confirmed to match pricing.yml's deposit table exactly (economy 300,
   # crossover/SUV 600, business/minivan 1,000, off-road 4x4 1,200, van 800).
   # These flags describe HOW the deposit is handled.
-  method: card_hold             # card_hold | cash | either
+  method: either                # card_hold | cash | either (D9, 2026-12-27)
   cash_accepted: true
   released_days: 3              # working days after return
   waiver_available: false       # no "no deposit" product offered (SCDW zeroes
@@ -167,14 +167,10 @@ cancellation:
                                  # tier (one day's rate) — do not treat
                                  # free_until_hours as the only cutoff.
   no_show_charge_days: 2        # was 1 — matches terms.yml ("two days' rate")
-  # CONFLICT: prepayment_required — pre-existing pages disagree with each
-  # other. contact.yml says "Bookings are made by phone or email — the site
-  # has no online form or payment system." terms.yml, faq.yml and pricing.yml
-  # all describe submitting a booking request online, with the booking
-  # confirmed only "after the required payment is completed." Left at its
-  # existing value (false) rather than picking a side — see
-  # docs/seo/FACT_RECONCILIATION.md and report to the owner.
-  prepayment_required: false    # pay at pickup — CONFLICTS with terms/faq/pricing, see above
+  # No prepayment, on any booking. terms.yml, faq.yml, pricing.yml, contact.yml
+  # and the planner all say so: a request is confirmed by phone or WhatsApp and
+  # paid at pickup (decided for the owner 2026-12-27, D3).
+  prepayment_required: false    # pay at pickup
 
 # ── Extras ─────────────────────────────────────────────────────────────
 extras_gel:

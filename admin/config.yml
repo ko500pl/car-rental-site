@@ -275,7 +275,7 @@ collections:
           - {label: "მინივენი", value: minivan}
           - {label: "კომერციული ფურგონი", value: van}
       - {label: "4. ფასი 1–6 დღე, ₾", name: price_1_6, widget: number, value_type: int, min: 0,
-         hint: "ჩაწერეთ მხოლოდ რიცხვი. USD ავტომატურად გამოითვლება და დამრგვალდება 10 დოლარამდე"}
+         hint: "ჩაწერეთ მხოლოდ რიცხვი. USD ავტომატურად გამოითვლება და დამრგვალდება მთელ დოლარამდე"}
       - {label: "5. ფასი 7–29 დღე, ₾", name: price_7_29, widget: number, value_type: int, min: 0,
          hint: "ეს ფასი არ უნდა აღემატებოდეს 1–6 დღის ფასს"}
       - {label: "6. ფასი 30+ დღე, ₾", name: price_30, widget: number, value_type: int, min: 0,
@@ -515,7 +515,7 @@ collections:
              hint: "ეს რიცხვი ავტომატურად არ ითვლება — ავტოპარკის ცვლილებისას ხელით განაახლეთ"}
           - {label: "USD კურსი", name: usd_rate, widget: number, value_type: float, min: 0.01,
              hint: "GEL იყოფა ამ კურსზე; მიღებული USD ავტომატურად მრგვალდება ქვემოთ მითითებულ ბიჯზე"}
-          - {label: "USD დამრგვალების ბიჯი", name: usd_rounding, widget: number, value_type: int, min: 1, default: 10}
+          - {label: "USD დამრგვალების ბიჯი", name: usd_rounding, widget: number, value_type: int, min: 1, default: 1}
           - {label: "საწვავის ხარჯი (ლ / 100 კმ)", name: fuel_l_100km, widget: number, value_type: float, min: 0.1,
              hint: "გამოიყენება მარშრუტის საწვავის სავარაუდო ღირებულების გამოსათვლელად"}
           - {label: "საწვავის ფასი (₾ / ლიტრი)", name: fuel_price_gel, widget: number, value_type: float, min: 0.1,
@@ -592,7 +592,7 @@ collections:
         file: content/settings/booking.yml
         fields:
           - {label: "დაჯავშნის მოთხოვნები ჩართულია", name: enabled, widget: boolean, default: true}
-          - {label: "გადახდა სავალდებულოა დადასტურებამდე", name: payment_required, widget: boolean, default: true}
+          - {label: "გადახდა სავალდებულოა დადასტურებამდე", name: payment_required, widget: boolean, default: false}
           - {label: "ვალუტა", name: currency, widget: select, options: [GEL], default: GEL}
           - {label: "გაგრძელების შეთავაზება ჩართულია", name: extension_enabled, widget: boolean, default: true}
           - {label: "რამდენი საათით ადრე გამოჩნდეს შეთავაზება", name: extension_offer_before_end_hours, widget: number, value_type: int, min: 1, max: 72, default: 24}

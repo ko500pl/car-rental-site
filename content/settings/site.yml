@@ -14,7 +14,7 @@ geo_lon: '44.72675'
 founded: '2019'
 fleet_size: '17'
 usd_rate: 2.6
-usd_rounding: 10
+usd_rounding: 1
 opens: 09:00
 closes: '21:00'
 address:

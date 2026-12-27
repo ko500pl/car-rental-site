@@ -445,7 +445,7 @@ USD_RATE_DATE = USD.get("date", "")
 def gel_to_usd(gel):
     """Convert GEL to USD and round to the nearest configured step."""
     rate = USD_RATE
-    step = Decimal(str(SITE.get("usd_rounding", 10)))
+    step = Decimal(str(SITE.get("usd_rounding", 1)))
     if rate <= 0 or step <= 0:
         raise ValueError("site.yml: usd_rate and usd_rounding must be positive")
     units = (Decimal(str(gel)) / rate / step).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
@@ -466,6 +466,87 @@ def rental_total(car, days):
 def money(gel):
     """Public dual-currency label; GEL remains the source of truth."""
     return f"{gel} ₾ · ≈ ${gel_to_usd(gel)}"
+
+
+# ── Category figures come from the car files ──────────────────────────────
+# A page table with `source:` gets its rows here, and `{price:suv}` /
+# `{usd:suv}` in page text become the cheapest car of that category. Hand-typed
+# figures drifted: a row said "Alphard, 200 ₾" while its own page said 310 ₾.
+FROM_PRICE = {"ka": "{} ₾-დან", "en": "from {} ₾", "ru": "от {} ₾",
+              "fa": "از {} ₾", "he": "החל מ-{} ₾", "ar": "من {} ₾"}
+CUBIC_M = {"ka": "მ³", "en": "m³", "ru": "м³", "fa": "متر مکعب", "he": 'מ"ק', "ar": "م³"}
+
+
+def _span(values):
+    """5, 5, 7 → "5–7"; equal values print once, unreadable ones are skipped."""
+    nums = sorted({n for n in (_price(v, None) for v in values) if n is not None})
+    if not nums:
+        return "—"
+    return f"{nums[0]:g}" if len(nums) == 1 else f"{nums[0]:g}–{nums[-1]:g}"
+
+
+def _lowest(cat, band="p1"):
+    """Lowest daily rate in a category; of the whole fleet if it has no cars,
+    so a page that names the category still builds."""
+    rates = [CAR_PRICES[s][band] for s, c in CARS.items() if c["category"] == cat]
+    return int(min(rates or [p[band] for p in CAR_PRICES.values()]))
+
+
+def category_rows(source, lang):
+    rows = []
+    for cat in CATS:
+        # Cheapest first, so the car whose price the row prints is the one named.
+        cars = sorted((c for c in CARS.values() if c["category"] == cat["key"]),
+                      key=lambda c: _price(c.get("price_1_6")))
+        if not cars:
+            continue
+        low = [_lowest(cat["key"], band) for band in ("p1", "p7", "p30")]
+        if source == "home_prices":
+            cells = [", ".join(c[lang]["name"] for c in cars[:2]), *(f"{p} ₾" for p in low),
+                     _span(c.get("deposit") for c in cars) + " ₾"]
+        elif source == "price_list":
+            cells = [*(f"{p} ₾" for p in low), f"{low[2] * 30} ₾"]
+        elif source == "price_list_usd":
+            cells = [f"${gel_to_usd(p)}" for p in low]
+        elif source == "fleet_specs":
+            bags = _span(str(c.get("luggage")).split()[0] for c in cars)
+            gears = [g for g in ("automatic", "manual") if g in {c.get("transmission") for c in cars}]
+            cells = [_span(c.get("seats") for c in cars),
+                     f"{bags} {CUBIC_M[lang]}" if "m³" in str(cars[0].get("luggage")) else bags,
+                     " / ".join(SPECS["values"][g][lang] for g in gears),
+                     f'{_span(c.get("fuel_100km") for c in cars)} {SPECS["units"]["l"][lang]}',
+                     FROM_PRICE[lang].format(low[0])]
+        else:
+            raise ValueError(f"unknown table source: {source}")
+        if LANG_DIR[lang] == "rtl":
+            # Bare digits around a dash swap sides in a right-to-left cell:
+            # "5–7" is drawn as "7–5". A left-to-right mark keeps the order.
+            cells = ["\u200e" + c if re.match(r"[\d.]+–", c) else c for c in cells]
+        rows.append({"cells": [cat[lang], *cells]})
+    return rows
+
+
+def _category_figure(match):
+    low = _lowest(match.group(2))
+    return str(low if match.group(1) == "price" else gel_to_usd(low))
+
+
+def fill_category_figures(node, lang):
+    if isinstance(node, str):
+        return re.sub(r"\{(price|usd):(\w+)\}", _category_figure, node)
+    if isinstance(node, list):
+        return [fill_category_figures(v, lang) for v in node]
+    if isinstance(node, dict):
+        out = {k: fill_category_figures(v, lang) for k, v in node.items()}
+        if node.get("type") == "table" and node.get("source"):
+            out["rows"] = category_rows(node["source"], lang)
+        return out
+    return node
+
+
+for _doc in [*PAGES.values(), META]:
+    for _lang in LANGS:
+        _doc[_lang] = fill_category_figures(_doc[_lang], _lang)
 
 from theme import css as build_css  # noqa: E402
 
@@ -810,7 +891,7 @@ def catalogue_cfg(lang):
         # the browser — and a live card that formatted money differently from
         # the card beside it would read as two different websites.
         "usdRate": float(USD_RATE),
-        "usdStep": int(SITE.get("usd_rounding", 10)),
+        "usdStep": int(SITE.get("usd_rounding", 1)),
         "book": BOOKING_TEXT[lang]["book"],
         "l": {k: pick(lab, k) for k in
               ("seats", "luggage", "clearance", "range", "transmission", "drive")},
@@ -4085,7 +4166,7 @@ LAND_UI = {
            "c2t": "სტანდარტული ტურები", "c2d": "აირჩიე უკვე დაგეგმილი ტური საქართველოს რეგიონებში",
            "c3t": "მანქანის დაჯავშნა", "c3d": "იპოვე და დაჯავშნე მარშრუტისთვის შესაბამისი ავტომობილი",
            "c4t": "გაწევრიანდი Community-ში", "c4d": "გაუზიარე გამოცდილება, იპოვე თანამგზავრები და ახალი ადგილები",
-           "s1": "სანახავი ადგილი", "s2": "ავტომობილი", "s3": "აყვანის წერტილი", "s4": "მხარდაჭერა", "s4v": "24/7", "cta": "აირჩიე ავტომობილი", "cta2": "დღის მარშრუტი"},
+           "s1": "სანახავი ადგილი", "s2": "ავტომობილი", "s3": "აყვანის წერტილი", "s4": "საგზაო დახმარება", "s4v": "24/7", "cta": "აირჩიე ავტომობილი", "cta2": "დღის მარშრუტი"},
     "en": {"h1": "What is your plan for today?", "lead": "Pick what you feel like and start your journey across Georgia",
            "c1t": "Plan your own trip", "c1d": "Build your route, pick the places and lay out the days",
            "c2t": "Standard tours", "c2d": "Take a ready-made route through the regions of Georgia",
@@ -4097,13 +4178,13 @@ LAND_UI = {
            "c2t": "Готовые туры", "c2d": "Возьмите готовый маршрут по регионам Грузии",
            "c3t": "Забронировать машину", "c3d": "Найдите и забронируйте машину под ваш маршрут",
            "c4t": "Присоединиться к сообществу", "c4d": "Делитесь опытом, находите попутчиков и новые места",
-           "s1": "мест", "s2": "машин", "s3": "точек выдачи", "s4": "поддержка", "s4v": "24/7", "cta": "Выбрать машину", "cta2": "Куда поехать сегодня"},
+           "s1": "мест", "s2": "машин", "s3": "точек выдачи", "s4": "помощь на дороге", "s4v": "24/7", "cta": "Выбрать машину", "cta2": "Куда поехать сегодня"},
     "fa": {"h1": "برنامهٔ امروز شما چیست؟", "lead": "آنچه دوست دارید انتخاب کنید و سفر خود در گرجستان را آغاز کنید",
            "c1t": "سفر خود را بسازید", "c1d": "مسیر خود را بچینید، مکان‌ها را انتخاب و روزها را تقسیم کنید",
            "c2t": "تورهای آماده", "c2d": "یک مسیر آماده در مناطق گرجستان را انتخاب کنید",
            "c3t": "رزرو خودرو", "c3d": "خودروی مناسب مسیر خود را پیدا و رزرو کنید",
            "c4t": "به جامعه بپیوندید", "c4d": "تجربه‌تان را بگویید، همسفر و مکان‌های نو پیدا کنید",
-           "s1": "مکان دیدنی", "s2": "خودرو", "s3": "نقطه تحویل", "s4": "پشتیبانی", "s4v": "24/7", "cta": "دیدن خودروها", "cta2": "امروز کجا برویم"},
+           "s1": "مکان دیدنی", "s2": "خودرو", "s3": "نقطه تحویل", "s4": "امداد جاده‌ای", "s4v": "24/7", "cta": "دیدن خودروها", "cta2": "امروز کجا برویم"},
     "he": {"h1": "מה התוכנית שלך להיום?", "lead": "בחרו את מה שמתאים לכם והתחילו את המסע בגאורגיה",
            "c1t": "לתכנן טיול בעצמכם", "c1d": "בנו מסלול, בחרו מקומות וחלקו את הימים",
            "c2t": "טיולים מוכנים", "c2d": "קחו מסלול מוכן באזורי גאורגיה",
