@@ -9,10 +9,27 @@
   var PTS = E.pts, TOWNS = E.towns || [];
   var BY = {}; PTS.forEach(function (p) { BY[p.s] = p; });
 
+  /* დამალული მანქანა (ნდობის წესი — catalogue.js) სიიდან ამოდის: ვეღარც
+     შევთავაზებთ და ვეღარც აირჩევენ. */
+  function dropHidden(slugs) {
+    if (!slugs || !slugs.length || !D.fleet) return false;
+    var left = D.fleet.filter(function (c) { return slugs.indexOf(c.s) < 0; });
+    if (left.length === D.fleet.length) return false;
+    D.fleet = left;
+    return true;
+  }
+  if (window.FH_CATALOGUE_API) dropHidden(window.FH_CATALOGUE_API.hiddenSlugs());
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+  /* RTL გვერდზე „7–29" „29–7"-ად იხატება, „30+" — „+30"-ად: რიცხვებს უხილავი LRI…PDI
+     ნიშნები სჭირდება, როგორც build.py-ს isolate_ranges-შია. LTR-ზე ტექსტი უცვლელია. */
+  function ranges(s) {
+    return document.documentElement.dir !== 'rtl' ? s :
+      String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
   }
   function hav(a1, o1, a2, o2) {
     var r = 6371, dl = (a2 - a1) * Math.PI / 180, dn = (o2 - o1) * Math.PI / 180;
@@ -434,7 +451,7 @@
   }
   function renderChips() {
     var chips = [
-      { label: '4+ ★', on: st.minRating === 4, act: function () { st.minRating = st.minRating === 4 ? 0 : 4; } },
+      { label: ranges('4+ ★'), on: st.minRating === 4, act: function () { st.minRating = st.minRating === 4 ? 0 : 4; } },
       { label: '5 ★', on: st.minRating === 5, act: function () { st.minRating = st.minRating === 5 ? 0 : 5; } },
       { label: T.fitsL, on: st.fitsOnly, act: function () { st.fitsOnly = !st.fitsOnly; } },
       { label: T.visited, on: st.visitedFilter === 'yes', act: function () { st.visitedFilter = st.visitedFilter === 'yes' ? '' : 'yes'; } },
@@ -524,7 +541,7 @@
       $('doacarname').textContent = car.n;
       $('doacarprice').textContent = q.days + ' ' + T.day + ' · ' + q.total + ' ₾';
       $('doacarspecs').textContent = car.cat_n + ' · ' + car.seats + ' ' + T.seats + ' · ' + car.cl + ' mm' + (car.fuel ? ' · ' + car.fuel + ' l/100' : '');
-      $('doacartiers').textContent = car.price + ' ₾/' + T.day + ' · 7+: ' + car.price7 + ' ₾/' + T.day + (car.price30 ? ' · 30+: ' + car.price30 + ' ₾/' + T.day : '');
+      $('doacartiers').textContent = car.price + ' ₾/' + T.day + ranges(' · 7+: ') + car.price7 + ' ₾/' + T.day + (car.price30 ? ranges(' · 30+: ') + car.price30 + ' ₾/' + T.day : '');
       $('doacarwhy').textContent = mountainRoute() ? T.carWhy4 : T.carWhyStd;
     }
     $('doatripmsg').textContent = st.tripMsg;
@@ -589,7 +606,7 @@
         (r.img ? '<img src="' + esc(r.img) + '" alt="" loading="lazy" style="width:100%;height:120px;object-fit:cover;border-radius:10px">' : '') +
         '<span style="font-size:15px;font-weight:700">' + esc(r.n) + '</span>' +
         '<span style="font-size:12px;color:#5a6b7b">' + esc(r.days + ' ' + T.day + ' · ' + r.km + ' ' + T.kmU + (r.drive ? ' · ' + r.drive : '')) + '</span>' +
-        '<span style="font-size:12px;color:#5a6b7b">' + esc((r.carLabel || '') + ' · ' + r.minPeople + '–' + r.maxPeople + ' ' + T.people2) + '</span>' +
+        '<span style="font-size:12px;color:#5a6b7b">' + esc((r.carLabel || '') + ' · ' + ranges(r.minPeople + '–' + r.maxPeople) + ' ' + T.people2) + '</span>' +
         '<span style="font-size:13px;color:#0e2333">' + esc(r.sh || '') + '</span>' +
         '<button type="button" style="height:48px;border:0;border-radius:12px;background:#0b2f4d;color:#fff;font-size:14px;font-weight:600;cursor:pointer">' + esc(T.chooseTour) + '</button>';
       card.querySelector('button').onclick = function () {
@@ -729,7 +746,7 @@
     render();
   };
   $('doadaysdown').onclick = function () { st.days = Math.max(1, st.days - 1); st.end = iso(new Date(new Date(st.start).getTime() + (st.days - 1) * 864e5)); render(); };
-  $('doadaysup').onclick = function () { st.days = Math.min(14, st.days + 1); st.end = iso(new Date(new Date(st.start).getTime() + (st.days - 1) * 864e5)); render(); };
+  $('doadaysup').onclick = function () { st.days = Math.min(366, st.days + 1); st.end = iso(new Date(new Date(st.start).getTime() + (st.days - 1) * 864e5)); render(); };
   $('doapeopledown').onclick = function () { st.people = Math.max(1, st.people - 1); render(); };
   $('doapeopleup').onclick = function () { st.people = Math.min(12, st.people + 1); render(); };
   $('doatransport').onchange = function () { st.transport = this.value; render(); };
@@ -850,7 +867,7 @@
   }
   $('doabook').onclick = function () {
     show('doabookingwrap', true);
-    $('doabksum').textContent = bookingSummary();
+    $('doabksum').textContent = ranges(bookingSummary());
     var wa = waHref();
     if (wa) $('doabksend').href = wa;
   };
@@ -889,4 +906,5 @@
   };
 
   render();
+  document.addEventListener('fh:fleet-hidden', function (e) { if (dropHidden((e.detail || {}).slugs)) render(); });
 })();

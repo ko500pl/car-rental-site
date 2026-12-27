@@ -78,7 +78,7 @@
 
    სიის ყოველი წაკითხვა იმდენ წაკითხვად ითვლება, რამდენი დოკუმენტიცაა, და
    უფასო კვოტა დღეში 50 000-ია. ამიტომ: მხოლოდ მაშინ, როცა ბარათი ეკრანზე ან
-   600 px-ზე ახლოსაა, და ერთ ტაბში 5 წუთში არაუმეტეს ერთხელ. ანუ პანელში
+   600 px-ზე ახლოსაა (დამგეგმავში — მანქანის ბლოკი, `data-fleet-near`), და ერთ ტაბში 5 წუთში არაუმეტეს ერთხელ. ანუ პანელში
    შეტანილი ცვლილება უკვე გახსნილ ტაბში 5 წუთამდე იგვიანებს. */
 (function () {
   'use strict';
@@ -91,7 +91,12 @@
   /* ნდობის წესი ექსპორტია: tests/catalogue.test.js-ისთვის და პანელის
      (admin-fleet.js) საკუთარ ვარიანტთან შესადარებლად. გვერდის შემოწმებებამდე
      დგას, რომ DOM-ის გარეშეც იტვირთებოდეს. */
-  window.FH_CATALOGUE_API = { layered: layered, manual: manual, fresh: fresh, hidden: hidden, slugKey: slugKey, pick: pick };
+  window.FH_CATALOGUE_API = { layered: layered, manual: manual, fresh: fresh, hidden: hidden, slugKey: slugKey, pick: pick,
+    hiddenSlugs: function () { return gone.slice(); } };
+
+  /* დამალული მანქანების საიტის slug-ები. დამგეგმავი (workspace.js, app-mobile.js)
+     Firestore-ს თავად არ კითხულობს: აქედან იგებს, ან `fh:fleet-hidden`-იდან. */
+  var gone = [];
 
   var cat = window.FH_CAT;
   if (!cat || typeof fetch !== 'function') return;
@@ -110,9 +115,12 @@
   });
   /* მეორე საქმე: build.py-ს ფასის კვანძები (`data-price-of` / `data-price-key`)
      სტატიკურ ბარათებზე და მანქანის გვერდზე — ქვემოთ, overlay(). ბადის
-     გარეშე გვერდზეც (მთავარი, მანქანის გვერდი) სწორედ ესენი გვჭირდება. */
+     გარეშე გვერდზეც (მთავარი, მანქანის გვერდი) სწორედ ესენი გვჭირდება.
+     მესამე: დამალული მანქანის მოხსნა იქ, სადაც ის სახელითა და ფასით ჩანს —
+     `data-car` ბარათი (მარშრუტი, /car-rental/) და დამგეგმავის `data-fleet-near`. */
   var hasPriceNodes = document.querySelectorAll('[data-price-of]').length > 0;
-  if (!Object.keys(grids).length && !hasPriceNodes) return;
+  var targets = document.querySelectorAll('[data-car], [data-live-catalogue], [data-fleet-near]');
+  if (!hasPriceNodes && !targets.length) return;
 
   /* ── Firestore-ის REST პასუხის გახსნა ──────────────────────────────────
      იგივე ფორმა, რაც booking.js-ს აქვს. განზრახ გამეორებულია და არ არის
@@ -288,6 +296,13 @@
     '<path d="M5 17h14M3 17v-4.2L5.4 7A2 2 0 0 1 7.3 5.7h9.4A2 2 0 0 1 18.6 7L21 12.8V17"/>' +
     '<path d="M6.5 17v1.5M17.5 17v1.5M3 12.8h18"/></svg></div>';
 
+  /* RTL გვერდზე „7–29" „29–7"-ად იხატება, „30+" — „+30"-ად: რიცხვებს უხილავი LRI…PDI
+     ნიშნები სჭირდება, როგორც build.py-ს isolate_ranges-შია. LTR-ზე ტექსტი უცვლელია. */
+  function ranges(s) {
+    return document.documentElement.dir !== 'rtl' ? s :
+      String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
+  }
+
   function plateFor(grid) {
     var own = grid.querySelector('.car-plate');
     return own ? own.outerHTML : PLATE;
@@ -304,8 +319,8 @@
     var priced = fresh(d, PRICE_TRUST_MS, settings);
     var tiers = '';
     if (priced && d.p7 > 0 && d.p30 > 0 && (d.p7 !== d.p1 || d.p30 !== d.p1)) {
-      tiers = '<p class="tiers">7–29: ' + esc(money(d.p7)) +
-              ' · 30+: ' + esc(money(d.p30)) + '</p>';
+      tiers = '<p class="tiers">' + ranges('7–29: ') + esc(money(d.p7)) +
+              ranges(' · 30+: ') + esc(money(d.p30)) + '</p>';
     }
 
     return '<article class="car car-live" data-analytics-car data-car="' + esc(d._slug) +
@@ -342,7 +357,7 @@
     var p30 = Number(d.p30) || p7;
     var dep = Number(d.dep) || 0;
     var tiers = (p7 !== p1 || p30 !== p1)
-      ? '7–29: ' + money(p7) + ' · 30+: ' + money(p30) : '';
+      ? ranges('7–29: ') + money(p7) + ranges(' · 30+: ') + money(p30) : '';
     var touched = false;
     document.querySelectorAll('[data-price-of="' + d._slug + '"]').forEach(function (el) {
       var key = el.getAttribute('data-price-key');
@@ -458,9 +473,9 @@
 
   /* მანქანის ბარათი (ან ბადე) ეკრანზე ან მასთან ახლოსაა — მხოლოდ მაშინ
      ვკითხულობთ. მთავარ გვერდზე ბარათები ქვემოთაა და ბევრი მათამდე არ
-     ჩადის. დამალული შემკრები არასოდეს კვეთს, ის უბრალოდ არ ითვლება. */
+     ჩადის. დამალული ელემენტი არ კვეთს: შემკრები უბრალოდ არ ითვლება, დამგეგმავის
+     ბლოკი კი მაშინ ითვლება, როცა მანქანას პირველად აჩვენებს. */
   function whenNear() {
-    var targets = document.querySelectorAll('[data-car], [data-live-catalogue]');
     if (typeof window.IntersectionObserver !== 'function' || !targets.length) return Promise.resolve();
     return new Promise(function (resolve) {
       var io = new window.IntersectionObserver(function (entries) {
@@ -517,14 +532,20 @@
            განზრახ დაიწერა. მანქანის საკუთარი გვერდი მისამართით რჩება (SEO),
            სანამ deploy არ წაშლის, მაგრამ დაჯავშნას აღარ გვთავაზობს. */
         else if (hidden(d, settings)) {
+          gone.push(site);
           if (cfg.cars) delete cfg.cars[site];
           closeCarPage(site);
           document.querySelectorAll('[data-car="' + site + '"]').forEach(function (el) {
-            if (el.classList && !el.classList.contains('car')) return;
+            if (el.classList && !el.classList.contains('car') && !el.classList.contains('stop-card')) return;
             el.hidden = true;
+            /* ბოლო `stop-card`-იც დაიმალა: სათაური არაფრის ზემოთ არ უნდა დარჩეს. */
+            var box = el.closest('section');
+            if (box && el.classList && el.classList.contains('stop-card') &&
+                !box.querySelector('.stop-card:not([hidden])') && !box.querySelector('.btn')) box.hidden = true;
           });
         }
       });
+      document.dispatchEvent(new CustomEvent('fh:fleet-hidden', { detail: { slugs: gone.slice() } }));
 
       if (!rows.length || !Object.keys(grids).length) return;
 

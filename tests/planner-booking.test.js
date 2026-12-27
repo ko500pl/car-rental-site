@@ -10,7 +10,9 @@
      5. /app/: „გაგზავნა" WhatsApp-ის ბმულია, მოთხოვნა არსად იგზავნება
      6. ბარათის დღეები და ჯამი = დიალოგის წესი იმავე თარიღებზე (ღამეები, მინ. 1)
      7. დამგეგმავი შენახული თარიღებით იწყებს, თუ ისინი ვარგისია
-     8. ბმული შენიშვნაში გაჩერებებამდეა — 1500 სიმბოლოზე ჭრა მას არ ტეხს */
+     8. ბმული შენიშვნაში გაჩერებებამდეა — 1500 სიმბოლოზე ჭრა მას არ ტეხს
+     9. დამალულ მანქანას (`fh:fleet-hidden`) დამგეგმავი აღარ გვთავაზობს
+    10. /app/: „+ დღე" 14 დღეზე გრძელ ტურს არ კვეცს */
 
 const assert = require('assert');
 const fs = require('fs');
@@ -63,21 +65,23 @@ const CARS = { 'toyota-prius': { p1: 75, p7: 68, p30: 56, dep: 300 }, 'audi-q5':
 function boot(file, opts) {
   opts = opts || {};
   const doc = el('document');
-  const els = {}, fetched = [], store = Object.assign({}, opts.store);
+  const els = {}, made = [], fetched = [], store = Object.assign({}, opts.store);
   const get = (id) => els[id] || (els[id] = el(id));
   get(file === 'workspace.js' ? 'dowtransport' : 'doatransport').options = [{ text: 'მანქანა შემომთავაზეთ' }];
   const words = new Proxy({}, { get(_t, k) { return k === 'tripUrl' ? '/ka/trip/' : (typeof k === 'string' ? k : undefined); } });
   const w = {
     EXP: { pts: PTS, towns: [{ s: 'town:tbilisi', n: 'თბილისი', k: 'city', t: '', la: 41.7, lo: 44.8, names: [] }], chunks: {} },
-    PLANNER_DATA: { fleet: FLEET, standardTours: [] },
+    PLANNER_DATA: { fleet: (opts.fleet || FLEET).slice(), standardTours: opts.tours || [] },
     DOWT: words, DOAT: words, TRIPT: words, WX: null, L: chain(), innerWidth: 390,
     FH_CFG: Object.assign({ whatsapp: '995597555565', cars: Object.assign({}, CARS) }, opts.cfg), addEventListener() {}, matchMedia() { return { matches: false, addEventListener() {} }; },
   };
+  Object.keys(opts.page || {}).forEach((id) => Object.assign(get(id), opts.page[id]));
   if (opts.booking) w.FH_BOOKING = opts.booking;
+  if (opts.hidden) w.FH_CATALOGUE_API = { hiddenSlugs: () => opts.hidden };
   const sandbox = Object.assign(w, {
     document: {
-      getElementById: get, documentElement: el('html'), body: el('body'), head: el('head'),
-      createElement: (t) => el(t), createDocumentFragment: () => el('frag'), createTextNode: () => el('t'),
+      getElementById: get, documentElement: Object.assign(el('html'), { dir: opts.dir || 'ltr' }), body: el('body'), head: el('head'),
+      createElement: (t) => { const e = el(t); made.push(e); return e; }, createDocumentFragment: () => el('frag'), createTextNode: () => el('t'),
       querySelector: () => null, querySelectorAll: () => [], addEventListener: doc.addEventListener, dispatchEvent() {},
     },
     location: { href: 'https://rentup.ge/ka/map/', origin: 'https://rentup.ge', hostname: 'rentup.ge', search: '', hash: opts.hash || '' },
@@ -91,7 +95,7 @@ function boot(file, opts) {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(src(file), sandbox);
-  return { w: sandbox, doc: doc, $: get, store: store, posts: () => fetched.filter((u) => /^POST|netlify/i.test(u)) };
+  return { w: sandbox, doc: doc, made: made, $: get, store: store, posts: () => fetched.filter((u) => /^POST|netlify/i.test(u)) };
 }
 
 /* დაჭერა [data-dow-book] ბმულზე ისე, როგორც ბრაუზერი აკეთებს. */
@@ -288,6 +292,128 @@ test('ბმული შენიშვნაში გაჩერებებ
   p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri', 'gergeti'], { days: 3 });
   pressBook(p);
   assert.ok(notes.indexOf('/ka/trip/#trip=') > 0 && notes.indexOf('/ka/trip/#trip=') < notes.indexOf('ანანური'), notes);
+});
+
+// ── დამალული მანქანა ────────────────────────────────────────────────────
+const hide = (p, slugs) => p.doc.fire('fh:fleet-hidden', { detail: { slugs: slugs } });
+const named = (p) => p.$('dowcar').querySelector('.dow-car-n').textContent;
+/* სიაში ჩამატებული მანქანები, ბოლო შევსებით. */
+function options(p) {
+  const sel = p.$('dowcar').querySelector('.dow-car-sel'), got = [];
+  sel.appendChild = (o) => { got.push(o.value); return o; };
+  return got;
+}
+
+test('დამალული მანქანა: დამგეგმავი სხვას გვთავაზობს, სიიდანაც ქრება, დიალოგსაც სხვა მიდის', () => {
+  const calls = [];
+  const p = boot('workspace.js', { booking: { open(o) { calls.push(o.car); return true; } } });
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 3 });
+  assert.strictEqual(named(p), 'Toyota Prius');
+  const refill = options(p);
+  hide(p, ['toyota-prius']);
+  assert.strictEqual(named(p), 'Audi Q5');
+  assert.deepStrictEqual(refill, ['audi-q5']);
+  assert.ok(p.$('dowmctatxt').textContent.startsWith('Audi Q5'));
+  pressBook(p);
+  assert.deepStrictEqual(calls, ['audi-q5']);
+});
+
+test('კლიენტის არჩეული მანქანა დამალულია ⇒ არჩევანი იხსნება', () => {
+  const p = boot('workspace.js');
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 3 });
+  const sel = p.$('dowcar').querySelector('.dow-car-sel');
+  sel.onchange.call({ value: 'audi-q5' });
+  assert.strictEqual(named(p), 'Audi Q5');
+  hide(p, ['audi-q5']);
+  assert.strictEqual(named(p), 'Toyota Prius');
+});
+
+test('სია კატალოგმა უკვე იცის (დამგეგმავი გვიან ჩაიტვირთა) ⇒ პირველივე შეთავაზება სხვა მანქანაა', () => {
+  const p = boot('workspace.js', { hidden: ['toyota-prius'] });
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 3 });
+  assert.strictEqual(named(p), 'Audi Q5');
+});
+
+test('ცარიელი სია არაფერს ცვლის; ყველა დამალულია ⇒ შეთავაზება აღარ არის', () => {
+  const p = boot('workspace.js');
+  p.w.FH_TRAVEL_WORKSPACE.applyPlan(['ananuri'], { days: 3 });
+  hide(p, []);
+  assert.strictEqual(named(p), 'Toyota Prius');
+  hide(p, ['toyota-prius', 'audi-q5']);
+  assert.strictEqual(p.$('dowcar').hidden, true);
+  assert.strictEqual(p.$('dowmcta').hidden, true);
+});
+
+test('/app/: დამალულ მანქანას არც აპი გვთავაზობს', () => {
+  const hash = '#trip=' + encodeURIComponent('ananuri;d=3');
+  const p = boot('app-mobile.js', { hash: hash });
+  assert.strictEqual(p.$('doacarname').textContent, 'Toyota Prius');
+  hide(p, ['toyota-prius']);
+  assert.strictEqual(p.$('doacarname').textContent, 'Audi Q5');
+  assert.strictEqual(boot('app-mobile.js', { hash: hash, hidden: ['toyota-prius'] }).$('doacarname').textContent, 'Audi Q5');
+});
+
+test('/app/: „+ დღე" 14 დღეზე გრძელ ტურს არ კვეცს, ზღვარი 366-ია', () => {
+  const at = (d) => boot('app-mobile.js', { hash: '#trip=' + encodeURIComponent('ananuri;s=' + YEAR + '-05-01;d=' + d) });
+  let p = at(46);
+  p.$('doadaysup').onclick();
+  assert.strictEqual(p.$('doadays').textContent, '47 day');
+  assert.strictEqual(p.$('doaend').value, YEAR + '-06-16');
+  p = at(366);
+  p.$('doadaysup').onclick();
+  assert.strictEqual(p.$('doadays').textContent, '366 day');
+});
+
+// ── /trip/ ──────────────────────────────────────────────────────────────
+const TRIP = '#trip=' + encodeURIComponent('ananuri;s=' + YEAR + '-05-01;d=3');
+function tripPage(o) {
+  const p = boot('trip.js', Object.assign({ hash: TRIP }, o));
+  return { p: p, book: () => p.$('tripbook') };
+}
+test('/trip/: დამალულ მანქანას ღილაკი აღარ ასახელებს — შემდეგი შესაფერისი, მერე მანქანის გარეშე', () => {
+  const t = tripPage({ page: { tripbook: { textContent: 'დაჯავშნა', href: '/ka/contact/' } } });
+  assert.strictEqual(t.book().textContent, 'დაჯავშნა — Toyota Prius');
+  hide(t.p, ['toyota-prius']);
+  assert.strictEqual(t.book().textContent, 'დაჯავშნა — Audi Q5');
+  assert.strictEqual(t.book().getAttribute('data-car-name'), 'Audi Q5');
+  hide(t.p, ['toyota-prius', 'audi-q5']);
+  assert.strictEqual(t.book().textContent, 'დაჯავშნა');
+  assert.strictEqual(t.book().getAttribute('data-car-name'), null);
+  assert.strictEqual(t.book().href, '/ka/contact/');
+  assert.ok(t.p.$('tripfacts').innerHTML.includes('<dd class="v">—</dd>'));
+});
+test('/trip/: სია უკვე ცნობილია ⇒ დამალული თავიდანვე არ ჩნდება', () => {
+  const t = tripPage({ hidden: ['toyota-prius'], page: { tripbook: { textContent: 'დაჯავშნა', href: '/ka/contact/' } } });
+  assert.strictEqual(t.book().textContent, 'დაჯავშნა — Audi Q5');
+});
+
+// ── დიაპაზონები RTL გვერდზე ─────────────────────────────────────────────
+const TOUR = { s: 't', n: 'Tour', days: 2, km: 100, minPeople: 1, maxPeople: 8, carLabel: 'SUV', wp: [] };
+const L = '\u2066', P = '\u2069';
+const D1 = YEAR + '-05-01', D3 = YEAR + '-05-03';
+[['ltr', (x) => x], ['rtl', (x) => L + x + P]].forEach(([dir, iso]) => {
+  test(dir + ': დამგეგმავის დიაპაზონები', () => {
+    const p = boot('workspace.js', { dir: dir, tours: [TOUR] });
+    p.$('dowtours').onclick();
+    assert.ok(p.made.some((e) => e.innerHTML.includes('SUV · ' + iso('1–8') + ' person')));
+    const chip = p.made.find((e) => e.textContent === 'ratingAll');
+    chip.onclick();
+    assert.ok(p.made.some((e) => /^★ ./.test(e.textContent) && e.textContent.endsWith(iso(e.textContent.replace(/[^0-9+]/g, '')))), 'რეიტინგის ღილაკი');
+  });
+  test(dir + ': /app/-ის დიაპაზონები', () => {
+    const p = boot('app-mobile.js', { dir: dir, tours: [TOUR], hash: TRIP });
+    assert.ok(p.$('doacartiers').textContent.includes('75 ₾/day · ' + iso('7+') + ': 68 ₾/day · ' + iso('30+') + ': 56 ₾/day'), p.$('doacartiers').textContent);
+    p.$('doatoursbtn').onclick();
+    assert.ok(p.made.some((e) => e.innerHTML.includes('SUV · ' + iso('1–8') + ' people2')));
+    assert.ok(p.made.some((e) => e.textContent === iso('4+') + ' ★'));
+    p.$('doabook').onclick();
+    assert.ok(p.$('doabksum').textContent.includes(iso(D1) + ' – ' + iso(D3)), p.$('doabksum').textContent);
+    assert.ok(!decodeURIComponent(p.$('doabksend').href).includes(L), 'WhatsApp-ის ტექსტი უცვლელია');
+  });
+  test(dir + ': /trip/-ის თარიღები', () => {
+    const p = boot('trip.js', { dir: dir, hash: TRIP });
+    assert.ok(p.$('triplead').textContent.includes(' · ' + iso(D1) + ' – ' + iso(D3) + ' · 3 days'), p.$('triplead').textContent);
+  });
 });
 
 let failed = 0;

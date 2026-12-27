@@ -11,10 +11,12 @@ const SRC = fs.readFileSync(__dirname + '/../static/community.js', 'utf8');
 const EVIL = '<img src=x onerror=alert(1)>';
 const WORD = { ka: 'მოგზაური', en: 'Traveller', ru: 'Путешественник', fa: 'مسافر', he: 'מטייל', ar: 'مسافر' };
 
-async function render(tab, docs, { lang = 'en', user = null, submit = null, blocked = false } = {}) {
+async function render(tab, docs, { lang = 'en', user = null, submit = null, blocked = false, slow = 0, then = null } = {}) {
   const written = [], errors = [];
-  const list = { innerHTML: '' }, form = {};
-  const root = { innerHTML: '', querySelector: () => form, querySelectorAll: () => [] };
+  /* Each tab draws its own #community-list; the latest one is on the page. */
+  const lists = [], timers = [], form = {};
+  let release = null, list = null;
+  const root = { set innerHTML(_) { list = { innerHTML: '…' }; lists.push(list); }, querySelector: () => form, querySelectorAll: () => [] };
   const tabs = ['trips', 'groups', 'reviews'].map((name) => ({
     dataset: { communityTab: name }, classList: { add() {}, remove() {} } }));
   const document = {
@@ -23,16 +25,18 @@ async function render(tab, docs, { lang = 'en', user = null, submit = null, bloc
     querySelectorAll: (sel) => (sel === '[data-community-tab]' ? tabs : []),
   };
   const snapshot = { forEach: (fn) => docs.forEach((d, i) => fn({ id: 'doc' + i, data: () => d })) };
-  const db = { collection: () => ({}), query: () => ({}), where: () => ({}), getDocs: async () => snapshot,
+  const db = { collection: () => ({}), query: () => ({}), where: () => ({}), getDocs: () => (slow ? new Promise((ok) => { release = release || (() => ok(snapshot)); }) : Promise.resolve(snapshot)),
     addDoc: async (_, doc) => { written.push(doc); }, serverTimestamp: () => 'now' };
   const window = { FH: { firebase: async () => { if (blocked) throw new Error('firebase blocked'); return { M: { db }, db: {} }; }, user: () => user, openDialog() {} } };
-  const ctx = vm.createContext({ window, document, console, setTimeout: () => {} });
+  const ctx = vm.createContext({ window, document, console, setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: (id) => { if (id) timers[id - 1].fn = () => {}; } });
   vm.runInContext(SRC, ctx);
   const onError = (e) => errors.push(e);
   process.on('unhandledRejection', onError);
   tabs.find((t) => t.dataset.communityTab === tab).onclick();
   const settle = () => new Promise((r) => setTimeout(r, 5));
   await settle();
+  const pass = (ms) => timers.forEach((t) => { if (t.ms && t.ms <= ms) t.fn(); });
+  if (then) await then({ lists, pass, settle, release: () => release(), open: (t) => tabs.find((x) => x.dataset.communityTab === t).onclick() });
   if (submit) { form.onsubmit({ preventDefault() {}, currentTarget: submit }); await settle(); }
   process.removeListener('unhandledRejection', onError);
   assert.deepStrictEqual(errors.map(String), []);
@@ -88,6 +92,31 @@ const tests = {
       const { html } = await render(tab, [], { lang: 'ka', blocked: true });
       assert.strictEqual(html, '<p class="note">ჯერ ჩანაწერი არ არის.</p>', tab);
     }
+  },
+  async 'a load that hangs for 12 s shows the empty state; the answer, if it comes, still counts'() {
+    const empty = '<p class="note">Nothing here yet.</p>';
+    for (const tab of ['trips', 'groups', 'reviews']) {
+      const { html } = await render(tab, [{ title: 'Good', name: 'Good', subject: 'Good' }], { slow: 1, then: async (p) => {
+        p.pass(11999);
+        assert.strictEqual(p.lists[0].innerHTML, '…', tab);
+        p.pass(12000);
+        assert.strictEqual(p.lists[0].innerHTML, empty, tab);
+        p.release(); await p.settle();
+      } });
+      assert.ok(html.includes('Good'), tab + ': ' + html);
+    }
+  },
+  async 'a loaded list is not replaced by the empty state 12 s later'() {
+    for (const tab of ['trips', 'groups', 'reviews']) {
+      const { html } = await render(tab, [{ title: 'Good', name: 'Good', subject: 'Good' }], { then: async (p) => p.pass(12000) });
+      assert.ok(html.includes('Good'), tab);
+    }
+  },
+  async 'a late answer does not overwrite the tab that is open now'() {
+    const { html } = await render('trips', [{ title: 'Late trip' }], { slow: 1, then: async (p) => {
+      p.open('reviews'); await p.settle(); p.release(); await p.settle();
+    } });
+    assert.strictEqual(html, '…');
   },
   async 'a new group or review stores the display name or nothing, never the e-mail'() {
    for (const [displayName, want] of [['Nino', 'Nino'], ['', ''], [null, ''], ['nino@example.com', '']]) {

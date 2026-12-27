@@ -71,6 +71,12 @@
     return { start: start, end: end, days: days, rate: rate, deposit: deposit, rental: rental, due: rental + deposit };
   }
   function money(v) { return Math.round(v) + " ₾"; }
+  /* RTL გვერდზე „7–29" „29–7"-ად იხატება, „30+" — „+30"-ად: რიცხვებს უხილავი LRI…PDI
+     ნიშნები სჭირდება, როგორც build.py-ს isolate_ranges-შია. LTR-ზე ტექსტი უცვლელია. */
+  function ranges(s) {
+    return document.documentElement.dir !== 'rtl' ? s :
+      String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
+  }
   function init(root) {
     var lang = root.dataset.lang || "en", t = TEXT[lang] || TEXT.en;
     var out = root.querySelector(".booking-summary"), button = root.querySelector('[type="submit"]'), wa=root.querySelector("[data-wa]");
@@ -267,7 +273,7 @@
       var live = (LIVE_RES[slug] || {}).fleet;
       var cat = (cfg.carCats || {})[slug] || (live && (manual(live) || phoneLive(SETTINGS)) ? live.cat : '');
       var text = (slug && cat && (cfg.youngDriver || {})[cat]) || '';
-      youngNote.textContent = text;
+      youngNote.textContent = ranges(text);
       youngNote.hidden = !text;
     }
     ['start', 'end'].forEach(function (n) {
@@ -993,8 +999,28 @@
     function lock(on){[document.body,page].forEach(function(el){if(el)el.classList[on?'add':'remove']('booking-open');});}
     var noted='';
     function showForm(){done.hidden=true;form.hidden=false;form.querySelector('.inquiry-status').textContent='';}
+    /* ტელეფონის „უკან" ღილაკი დიალოგს ხურავს და გვერდზე გვტოვებს: გახსნისას ისტორიას
+       ერთი ნიშნიანი ჩანაწერი ემატება, იმავე მისამართით (#tour= / #trip= უცვლელია და
+       hashchange არ ხდება). ჩანაწერს მხოლოდ დახურვა ხსნის; popstate დიალოგს არასოდეს
+       ხსნის. ისტორია თუ მიუწვდომელია, დიალოგი ისე მუშაობს, როგორც უმისოდ. */
+    var hist=window.history,leaving=false;
+    function marked(){try{return !!(hist.state&&hist.state.fhBooking);}catch(e){return false;}}
+    function mark(){if(!leaving&&!marked())try{hist.pushState({fhBooking:1},'');}catch(e){}}
+    /* back() ასინქრონულია: მის დასრულებამდე გახსნილი დიალოგის ჩანაწერს popstate დაამატებს. */
+    function unmark(){if(leaving||!marked())return;leaving=true;try{hist.back();}catch(e){leaving=false;}}
+    if(window.addEventListener)window.addEventListener('popstate',function(){
+      if(marked()){if(dialog.hidden)unmark();return;}   /* „წინ" ცარიელ ჩანაწერზე */
+      if(leaving){leaving=false;if(!dialog.hidden)mark();return;}
+      if(!dialog.hidden)close();
+    });
+    /* დახურვის back()-ს ბმულმა დაასწრო და გვერდი ბრაუზერის ქეშიდან დაბრუნდა: ის აღარ მოვა. */
+    if(window.addEventListener)window.addEventListener('pageshow',function(ev){
+      if(!ev.persisted)return;
+      leaving=false;if(dialog.hidden)unmark();
+    });
+    unmark();   /* გვერდი ღია დიალოგით გადაიტვირთა */
     function close(){
-      dialog.hidden=true;lock(false);
+      dialog.hidden=true;lock(false);unmark();
       /* წარმატება ნანახია — შემდეგ გახსნაზე ისევ ფორმაა. */
       if(done&&(!done.hidden||(noted&&form.querySelector('.inquiry-status').textContent===noted)))showForm();
       noted='';
@@ -1020,7 +1046,7 @@
       last=trigger;
       /* გაგზავნა გრძელდება: დიალოგს მხოლოდ ისევ ვაჩვენებთ. ფორმის შეცვლა
          „მიღებულია"-ს იმ მანქანას დააწერდა, რომელზეც არაფერი გაგზავნილა. */
-      if(form.dataset.sending){dialog.hidden=false;lock(true);var x=dialog.querySelector('[data-booking-close]');if(x)x.focus();return false;}
+      if(form.dataset.sending){dialog.hidden=false;lock(true);mark();var x=dialog.querySelector('[data-booking-close]');if(x)x.focus();return false;}
       var note='';
       if(done&&!done.hidden){
         /* დასტური დახურულ დიალოგში მოვიდა — კლიენტს არ უნახავს. ახალი ფორმა
@@ -1037,7 +1063,7 @@
       var slugField=form.querySelector('[name="car_slug"]');if(slugField)slugField.value=slug;
       choice.hidden=!car;choice.querySelector('strong').textContent=car;
       document.dispatchEvent(new CustomEvent('fh:booking-car',{detail:{slug:slug,name:car}}));
-      dialog.hidden=false;lock(true);if(card)card.scrollTop=0;setTimeout(function(){s.focus();},30);
+      dialog.hidden=false;lock(true);mark();if(card)card.scrollTop=0;setTimeout(function(){s.focus();},30);
       if(note)form.querySelector('.inquiry-status').textContent=note;
       noted=note;
       return true;

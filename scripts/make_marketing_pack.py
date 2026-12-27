@@ -143,8 +143,24 @@ REVIEW_TEXT = {
 }
 
 
-def review_templates(branches) -> str:
-    maps = ((branches or [{}])[0].get("maps") or {})
+#: `maps?q=<lat>,<lon>` only drops a pin — nobody can leave a review there.
+MAP_PIN = re.compile(r"[?&]q=-?\d")
+
+
+def kept_link(text: str) -> str:
+    """The Google review link already in the file; "" if there is none."""
+    for url in re.findall(r"https?://(?:[\w-]+\.)*(?:google\.[a-z.]+|g\.page|goo\.gl|share\.google)/[^\s<>)]+", text):
+        if not MAP_PIN.search(url):
+            return url
+    return ""
+
+
+def review_templates(branches, existing: str = "") -> str:
+    """`existing` — the current file: its review link stays until branches.yml has one."""
+    maps = dict((branches or [{}])[0].get("maps") or {})
+    google = maps.get("google") or ""
+    if not google or MAP_PIN.search(google):
+        maps["google"] = kept_link(existing) or google
     out = ["# Review request templates (WhatsApp, after the car is returned)", "",
            "Rules: ask once, never offer anything in return, never write a review for a customer.",
            "Links fill in automatically once `content/settings/branches.yml → maps` is set.", ""]
@@ -192,9 +208,11 @@ def main(out_dir: str = "docs/marketing") -> list[Path]:
     if not out.is_absolute():
         out = ROOT / out
     out.mkdir(parents=True, exist_ok=True)
+    reviews = out / "REVIEW_REQUEST_TEMPLATES.md"
+    existing = reviews.read_text(encoding="utf-8") if reviews.exists() else ""
     files = {"LISTINGS_PACK.md": listings_pack(site, branches, listings, policy, faq),
              "UTM_CONVENTIONS.md": utm_conventions(),
-             "REVIEW_REQUEST_TEMPLATES.md": review_templates(branches),
+             "REVIEW_REQUEST_TEMPLATES.md": review_templates(branches, existing),
              "OWNER_STEPS.md": owner_steps()}
     paths = []
     for name, text in files.items():

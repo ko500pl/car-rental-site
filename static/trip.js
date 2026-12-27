@@ -9,10 +9,27 @@
   var PTS = E.pts, TOWNS = E.towns || [];
   var BY = {}; PTS.forEach(function (p) { BY[p.s] = p; });
 
+  /* დამალული მანქანა (ნდობის წესი — catalogue.js) სიიდან ამოდის: ვეღარც
+     შევთავაზებთ და ვეღარც აირჩევენ. */
+  function dropHidden(slugs) {
+    if (!slugs || !slugs.length || !D.fleet) return false;
+    var left = D.fleet.filter(function (c) { return slugs.indexOf(c.s) < 0; });
+    if (left.length === D.fleet.length) return false;
+    D.fleet = left;
+    return true;
+  }
+  if (window.FH_CATALOGUE_API) dropHidden(window.FH_CATALOGUE_API.hiddenSlugs());
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+  /* RTL გვერდზე „7–29" „29–7"-ად იხატება, „30+" — „+30"-ად: რიცხვებს უხილავი LRI…PDI
+     ნიშნები სჭირდება, როგორც build.py-ს isolate_ranges-შია. LTR-ზე ტექსტი უცვლელია. */
+  function ranges(s) {
+    return document.documentElement.dir !== 'rtl' ? s :
+      String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
   }
   function hav(a1, o1, a2, o2) {
     var r = 6371, dl = (a2 - a1) * Math.PI / 180, dn = (o2 - o1) * Math.PI / 180;
@@ -105,28 +122,37 @@
     cand.sort(function (a, b) { return a.price - b.price; });
     return cand[0] || D.fleet[0];
   }
-  var car = suggestCar();
 
   /* სათაური და შესავალი */
   var regions = [];
   seq.forEach(function (p) { if (regions.indexOf(p.gn) < 0) regions.push(p.gn); });
   $('triph1').textContent = T.h1 + ' — ' + regions.slice(0, 3).join(', ');
   $('triplead').textContent = st.origin.n + ' · ' + seq.length + ' ' + T.stopsW +
-    (st.start ? ' · ' + st.start + (st.end ? ' – ' + st.end : '') : '') +
+    (st.start ? ' · ' + ranges(st.start + (st.end ? ' – ' + st.end : '')) : '') +
     ' · ' + st.days + ' ' + T.days;
 
-  /* ფაქტების ბლოკი — სტანდარტული ტურის გვერდის სტილში */
-  var facts = [
-    [T.days, st.days + ' ' + T.days],
-    [T.total_km, Math.round(totKm) + ' ' + T.km],
-    [T.total_drive, hm(totMin)],
-    [T.visitW, hm(visitMin)],
-    [T.car_needed, car ? car.cat_n : '—'],
-    [T.fromW, st.origin.n]
-  ];
-  $('tripfacts').innerHTML = facts.map(function (f) {
-    return '<div><dt class="k">' + esc(f[0]) + '</dt><dd class="v">' + esc(f[1]) + '</dd></div>';
-  }).join('');
+  /* ფაქტების ბლოკი — სტანდარტული ტურის გვერდის სტილში — და დაჯავშნის ღილაკი.
+     თავიდან იხატება, თუ შეთავაზებული მანქანა დამალული აღმოჩნდა. */
+  var book = $('tripbook'), bookText = book.textContent, bookHref = book.href;
+  function drawCar() {
+    var car = suggestCar();
+    var facts = [
+      [T.days, st.days + ' ' + T.days],
+      [T.total_km, Math.round(totKm) + ' ' + T.km],
+      [T.total_drive, hm(totMin)],
+      [T.visitW, hm(visitMin)],
+      [T.car_needed, car ? car.cat_n : '—'],
+      [T.fromW, st.origin.n]
+    ];
+    $('tripfacts').innerHTML = facts.map(function (f) {
+      return '<div><dt class="k">' + esc(f[0]) + '</dt><dd class="v">' + esc(f[1]) + '</dd></div>';
+    }).join('');
+    book.textContent = bookText + (car ? ' — ' + car.n : '');
+    book.href = car ? T.fleetUrl : bookHref;
+    if (car) book.setAttribute('data-car-name', car.n); else book.removeAttribute('data-car-name');
+  }
+  drawCar();
+  document.addEventListener('fh:fleet-hidden', function (e) { if (dropHidden((e.detail || {}).slugs)) drawCar(); });
 
   /* ── დღეების გეგმა — დღიური ბიუჯეტით ─────────────────────────────── */
   var dayBudget = st.hours * 60, days = [], cur = { n: 1, items: [], min: 0 };
@@ -211,10 +237,4 @@
     else msg(url);
   };
   $('tripprint').onclick = function () { window.print(); };
-  if (car) {
-    var b = $('tripbook');
-    b.setAttribute('data-car-name', car.n);
-    b.href = T.fleetUrl;
-    b.textContent = b.textContent + ' — ' + car.n;
-  }
 })();

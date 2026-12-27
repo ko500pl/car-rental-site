@@ -10,6 +10,17 @@
   var PTS = E.pts, TOWNS = E.towns;
   var BY = {}; PTS.forEach(function (p) { BY[p.s] = p; });
 
+  /* დამალული მანქანა (ნდობის წესი — catalogue.js) სიიდან ამოდის: ვეღარც
+     შევთავაზებთ და ვეღარც აირჩევენ. */
+  function dropHidden(slugs) {
+    if (!slugs || !slugs.length || !D.fleet) return false;
+    var left = D.fleet.filter(function (c) { return slugs.indexOf(c.s) < 0; });
+    if (left.length === D.fleet.length) return false;
+    D.fleet = left;
+    return true;
+  }
+  if (window.FH_CATALOGUE_API) dropHidden(window.FH_CATALOGUE_API.hiddenSlugs());
+
   /* Regional enrichment. The initial asset contains only the country-wide
      routing/search index; richer card data is merged in-place on demand. */
   var chunkManifest = E.chunks || {}, chunkLoaded = {}, chunkPending = {};
@@ -58,6 +69,12 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+  /* RTL გვერდზე „7–29" „29–7"-ად იხატება, „30+" — „+30"-ად: რიცხვებს უხილავი LRI…PDI
+     ნიშნები სჭირდება, როგორც build.py-ს isolate_ranges-შია. LTR-ზე ტექსტი უცვლელია. */
+  function ranges(s) {
+    return document.documentElement.dir !== 'rtl' ? s :
+      String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
   }
   function hav(a1, o1, a2, o2) {
     var r = 6371, dl = (a2 - a1) * Math.PI / 180, dn = (o2 - o1) * Math.PI / 180;
@@ -613,7 +630,7 @@
 
   /* კომპაქტური ფილტრები: 3 ჩიპი — შეფასების ციკლი, ნამყოფის ციკლი, „ეტევა დროში" */
   function chipsSpec() {
-    var rLabel = st.minRating ? '★ ' + st.minRating + (st.minRating < 5 ? '+' : '') : T.ratingAll;
+    var rLabel = st.minRating ? ranges('★ ' + st.minRating + (st.minRating < 5 ? '+' : '')) : T.ratingAll;
     var vLabel = st.visitedFilter === 'no' ? T.notVisited :
       st.visitedFilter === 'yes' ? T.visited : T.visited + ' ✓✗';
     return [
@@ -1187,7 +1204,7 @@
         '<div class="dow-tour-ph">' + (r.img ? '<img src="' + esc(r.img) + '" alt="" loading="lazy">' : esc(r.n)) + '</div>' +
         '<div class="dow-tour-in"><b>' + esc(r.n) + '</b>' +
         '<span>' + r.days + ' ' + esc(T.day) + ' · ' + r.km + ' ' + esc(T.km) + (r.drive ? ' · ' + esc(T.onRoad) + ' ' + esc(r.drive) : '') + '</span>' +
-        '<span>' + esc(r.carLabel) + ' · ' + r.minPeople + '–' + r.maxPeople + ' ' + esc(T.person) + (r.region ? ' · ' + esc(r.region) : '') + '</span>' +
+        '<span>' + esc(r.carLabel) + ' · ' + ranges(r.minPeople + '–' + r.maxPeople) + ' ' + esc(T.person) + (r.region ? ' · ' + esc(r.region) : '') + '</span>' +
         '<span class="dow-tour-d">' + esc(r.sh || '') + '</span>' +
         (stops ? '<div class="dow-tstops">' + stops + '</div>' : '') +
         '<button type="button">' + esc(T.chooseTour) + '</button></div>';
@@ -1294,6 +1311,15 @@
   render();
   /* booking.js-მა ცოცხალი ფასი მიიღო — ბარათიც იმავე ციფრს აჩვენებს. */
   document.addEventListener('fh:live-availability', function () { render(); });
+  document.addEventListener('fh:fleet-hidden', function (e) {
+    if (!dropHidden((e.detail || {}).slugs)) return;
+    /* ჩამონათვალი ერთხელ ივსება — render() მას თავიდან შეავსებს. */
+    ['dowcar', 'dowcar2'].forEach(function (id) {
+      var sel = $(id) && $(id).querySelector('.dow-car-sel');
+      if (sel) { sel.innerHTML = ''; delete sel.dataset.filled; }
+    });
+    render();
+  });
   /* #tour=slug — load a standard tour directly into this workspace. */
   var mtour = location.hash.match(/#tour=([^&]+)/);
   if (mtour) {

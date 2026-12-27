@@ -156,6 +156,27 @@ function makeRoot(fields) {
   return root;
 }
 
+/// The tab's session history as browsers do it: pushState is immediate,
+/// back() is not (the traversal is a task) and popstate comes with it.
+/// `entries` holds the state objects; `left` — Back went past the page.
+function makeHistory(entries, at) {
+  const h = {
+    entries: entries || [null], at: at || 0, listeners: [], left: false, urls: [],
+    get state() { return h.entries[h.at]; },
+    pushState(state, _title, url) { h.urls.push(url); h.entries = h.entries.slice(0, h.at + 1).concat([state]); h.at += 1; },
+    go(n) {
+      setImmediate(function () {
+        if (h.at + n < 0) { h.left = true; return; }
+        if (h.at + n >= h.entries.length) return;
+        h.at += n;
+        h.listeners.slice().forEach(function (fn) { fn({ state: h.state }); });
+      });
+    },
+    back() { h.go(-1); }, forward() { h.go(1); },
+  };
+  return h;
+}
+
 const settle = async () => { for (let i = 0; i < 25; i++) await new Promise((r) => setImmediate(r)); };
 
 /// Boots the script against one fake form and returns handles on everything
@@ -173,6 +194,7 @@ const settle = async () => { for (let i = 0; i < 25; i++) await new Promise((r) 
 ///   sdk        — 'blocked' | 'hang' | 'late' (20 s) | 'absent' (default: loads)
 ///   anon       — 'hang' | an error code (default: signs in)
 ///   lang       — the page language (default: ka)
+///   dir        — the page direction (default: ltr)
 ///   settings   — fields of fleet/_settings; default phoneLive: true, so the
 ///                phone's documents count; null = the document is missing
 ///   getMode    — 'cache' | 'unavailable' (default: the server answers)
@@ -183,6 +205,7 @@ const settle = async () => { for (let i = 0; i < 25; i++) await new Promise((r) 
 ///                a list request without it is a 404
 ///   cachedFleet — the same, already in catalogue.js's tab cache
 ///   dialog     — the form sits in the page's booking dialog (h.dialog, h.choice)
+///   history    — makeHistory(): the tab's session history (default: the page has none)
 ///   offlineAfter — every write after the first hangs, like a lost connection
 async function start(opts) {
   opts = opts || {};
@@ -199,7 +222,7 @@ async function start(opts) {
   const timers = [];
   const fetched = [];
   const db = { docs: {}, setCalls: 0, writes: [], hung: [] };
-  const docListeners = {};
+  const docListeners = {}, pageshow = [];
 
   const M = {
     auth: { signInAnonymously() {
@@ -283,6 +306,7 @@ async function start(opts) {
       } },
       PLANNER_DATA: { fleet: [{ s: 'toyota-prius', n: 'Toyota Prius' }] },
       FH_CFG: cfg,
+      history: opts.history, addEventListener(type, fn) { if (opts.history && type === 'popstate') opts.history.listeners.push(fn); if (type === 'pageshow') pageshow.push(fn); },
       FH: opts.sdk === 'absent' ? undefined : { firebase() {
         // auth.js იმპორტის შეცდომას თავად იჭერს: firebase() არ ვარდება,
         // ცარიელ ობიექტს აბრუნებს.
@@ -299,7 +323,7 @@ async function start(opts) {
       querySelectorAll(sel) { return sel === '[data-inquiry]' ? [root] : []; },
       querySelector(sel) { return opts.dialog && sel === '[data-booking-dialog]' ? dialog : null; },
       body: { classList: { add() {}, remove() {} } },
-      documentElement: { classList: { add() {}, remove() {} } },
+      documentElement: { dir: opts.dir || 'ltr', classList: { add() {}, remove() {} } },
       getElementById() { return null; },
       // The page redraws the quote on `fh:live-availability`; the fake has
       // to deliver it or the calendar tests would look at a stale box.
@@ -375,6 +399,8 @@ async function start(opts) {
 
   const h = {
     root: root, sandbox: sandbox, dialog: dialog,
+    /// The page comes back from the back-forward cache.
+    pageshow(persisted) { pageshow.forEach(function (fn) { fn({ persisted: persisted }); }); },
     close() { (docListeners.keydown || []).forEach(function (fn) { fn({ key: 'Escape' }); }); },
     choice: choice, win: sandbox.window, cfg: cfg, db: db, fetched: fetched, events: events,
     named(n) { return events.filter(function (e) { return e.name === n; }); },
@@ -1942,6 +1968,150 @@ test('ახალგაზრდა მძღოლი: ძველი გვ�
     h.submit(); await settle();
     assert.strictEqual(h.docs().length, 1);
   }
+});
+
+test('სხვა დაწერილობა: ზუსტი დოკუმენტიც არის, ქეშში კი უფრო ახალი — ის იმარჯვებს, სია არ იკითხება', async () => {
+  const older = Object.assign(LIVE_FLEET(), { updatedAt: ago(5 * HOUR) });
+  let h = await start({ fleet: older, cachedFleet: { 'Audi_Q5': Object.assign(LIVE_FLEET(), { p1: 160 }) } });
+  assert.ok(h.root.quote.textContent.includes('160 ₾'), h.root.quote.textContent);
+  assert.strictEqual(lists(h), 0);
+  h = await start({ dialog: true, fleet: older, cachedFleet: { 'Audi_Q5': Object.assign(LIVE_FLEET(), { retired: true }) }, fields: { car_slug: '', requested_car: '' } });
+  h.tap('audi-q5', 'Audi Q5'); await settle();
+  assert.strictEqual(h.root.off.hidden, false, 'ახალი ვარიანტი მანქანას მალავს');
+  assert.strictEqual(lists(h), 0);
+});
+
+// ── ტელეფონის „უკან" ღილაკი ─────────────────────────────────────────────
+const openAt = async (history, opts) => {
+  const h = await start(Object.assign({ dialog: true, history: history }, opts));
+  h.tap('audi-q5', 'Audi Q5');
+  return h;
+};
+
+test('„უკან": დიალოგი იხურება და გვერდი რჩება; მისამართი არ იცვლება', async () => {
+  const hist = makeHistory(['before', null], 1);
+  const h = await openAt(hist);
+  assert.strictEqual(h.dialog.hidden, false);
+  assert.strictEqual(hist.entries.length, 3, 'ზუსტად ერთი ჩანაწერი');
+  assert.deepStrictEqual(hist.urls, [undefined], '#tour= / #trip= მისამართს არ ვეხებით');
+  hist.back(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.at, 1);
+  hist.back(); await settle();
+  assert.strictEqual(hist.at, 0, 'მეორე „უკან" უკვე ჩვეულებრივია');
+});
+
+test('„უკან": თავისი ღილაკით დახურვა ჩანაწერს ხსნის', async () => {
+  const hist = makeHistory(['before', null], 1);
+  const h = await openAt(hist);
+  h.close(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.at, 1);
+  h.tap('audi-q5', 'Audi Q5'); h.close(); await settle();
+  h.tap('audi-q5', 'Audi Q5'); await settle();
+  assert.strictEqual(hist.entries.length, 3, 'ჩანაწერები არ გროვდება');
+  hist.back(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+});
+
+test('„უკან": დახურვა და მაშინვე გახსნა — დიალოგი ღია რჩება და „უკან" მაინც ხურავს', async () => {
+  const hist = makeHistory();
+  const h = await openAt(hist);
+  h.close();
+  h.tap('audi-q5', 'Audi Q5');       // back() ჯერ არ დასრულებულა
+  await settle();
+  assert.strictEqual(h.dialog.hidden, false, 'დაგვიანებულმა popstate-მა არ უნდა დახუროს');
+  assert.strictEqual(hist.at, 1);
+  hist.back(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.left, false);
+});
+
+test('„უკან": ღია დიალოგის ხელახლა გახსნა მეორე ჩანაწერს არ ამატებს', async () => {
+  const hist = makeHistory();
+  const h = await openAt(hist);
+  h.tap('audi-q5', 'Audi Q5'); await settle();
+  h.win.FH_BOOKING.open({ car: 'audi-q5' }); await settle();
+  assert.strictEqual(hist.entries.length, 2);
+});
+
+test('„უკან": popstate დიალოგს არასოდეს ხსნის — „წინ" ცარიელ ჩანაწერზე არ ჩერდება', async () => {
+  const hist = makeHistory();
+  const h = await openAt(hist);
+  hist.back(); await settle();
+  hist.forward(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.at, 0);
+});
+
+test('„უკან": გვერდის გადატვირთვა ღია დიალოგით — ცარიელი ჩანაწერი არ რჩება', async () => {
+  const hist = makeHistory(['before', null], 1);
+  await openAt(hist);
+  hist.listeners = [];               // ახალი დოკუმენტი, იგივე ისტორია
+  const h = await start({ dialog: true, history: hist });
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.at, 1, 'გვერდის საკუთარ ჩანაწერზე ვდგავართ');
+  h.tap('audi-q5', 'Audi Q5'); await settle();
+  assert.strictEqual(h.dialog.hidden, false);
+  hist.back(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.at, 1);
+});
+
+test('„უკან": ისტორია არ არის ან ისვრის — დიალოგი მაინც იხსნება და იხურება', async () => {
+  const broken = makeHistory();
+  broken.pushState = function () { throw new Error('SecurityError'); };
+  for (const hist of [undefined, broken]) {
+    const h = await openAt(hist);
+    assert.strictEqual(h.dialog.hidden, false);
+    h.close(); await settle();
+    assert.strictEqual(h.dialog.hidden, true);
+  }
+});
+
+test('„უკან" გაგზავნის დროს: დიალოგი იხურება, მოთხოვნა მიდის და დასტური შემდეგ გახსნაზე ჩანს', async () => {
+  const hist = makeHistory();
+  const h = await openAt(hist, { writeAfter: 2000 });
+  h.submit(); await settle();
+  hist.back(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  await h.advance(2000);
+  assert.strictEqual(h.docs().length, 1);
+  h.tap('audi-q5', 'Audi Q5'); await settle();
+  assert.ok(h.root.status.textContent.includes(T.success), h.root.status.textContent);
+  hist.back(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.left, false);
+});
+
+test('„უკან": დახურვის back() ბმულმა გადაფარა, გვერდი ქეშიდან დაბრუნდა — „უკან" ისევ პირველივე დაჭერაზე ხურავს', async () => {
+  const hist = makeHistory(['before', null], 1);
+  const h = await openAt(hist);
+  const back = hist.back;
+  hist.back = function () {};        // გადასვლამ დაასწრო: back() არასოდეს სრულდება
+  h.close(); await settle();
+  assert.strictEqual(hist.at, 2);
+  hist.back = back;
+  h.pageshow(true); await settle();
+  assert.strictEqual(hist.at, 1, 'დახურული დიალოგის ჩანაწერი აღარ რჩება');
+  h.tap('audi-q5', 'Audi Q5'); await settle();
+  hist.back(); await settle();
+  assert.strictEqual(h.dialog.hidden, true);
+  assert.strictEqual(hist.at, 1);
+});
+
+test('„უკან": ქეშიდან დაბრუნებული ღია დიალოგი ღია რჩება', async () => {
+  const hist = makeHistory();
+  const h = await openAt(hist);
+  h.pageshow(true); await settle();
+  assert.strictEqual(h.dialog.hidden, false);
+  assert.strictEqual(hist.at, 1);
+});
+
+test('ახალგაზრდა მძღოლის ასაკი RTL გვერდზე იზოლირებულია, LTR-ზე ტექსტი უცვლელია', async () => {
+  const seen = async (dir) => (await start({ dir: dir, youngDriver: { suv: 'x 21–24 y 20 ₾' }, carCats: { 'audi-q5': 'suv' } })).root.young.textContent;
+  assert.strictEqual(await seen('ltr'), 'x 21–24 y 20 ₾');
+  assert.strictEqual(await seen('rtl'), 'x \u206621–24\u2069 y 20 ₾');
 });
 
 (async function () {

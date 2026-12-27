@@ -26,7 +26,9 @@
     23. ცოცხალი ბარათი სტატიკურის ადგილსაკავებლით და სტატიკურების მერე დგას
     24. პანელის `web` შრე: ტელეფონის გამოქვეყნება მას ვერ აუქმებს, სანამ
         phoneLive გამორთულია
-    25. დამალული მანქანის საკუთარი გვერდი: დაჯავშნა აღარ არის, წერია რატომ */
+    25. დამალული მანქანის საკუთარი გვერდი: დაჯავშნა აღარ არის, წერია რატომ
+    26. მარშრუტისა და /car-rental/-ის ბარათი (`stop-card`) დამალულ მანქანაზე ქრება
+        და `fh:fleet-hidden` დამგეგმავს დამალულების სიას აძლევს */
 
 const assert = require('assert');
 const fs = require('fs');
@@ -79,8 +81,8 @@ function makeCarPage(slug, lang) {
   };
 }
 
-function makeDoc(grids, staticCars, priceSlots, page) {
-  const all = [];
+function makeDoc(grids, staticCars, priceSlots, page, near, dir) {
+  const all = [], sent = [];
   const sections = {};
   // გვერდის განყოფილებების რიგი, როგორც build.py წერს: შემკრები პირველია.
   const main = {
@@ -116,7 +118,7 @@ function makeDoc(grids, staticCars, priceSlots, page) {
     all.push(grid);
   });
   const statics = (staticCars || []).map(function (slug) {
-    return new El({ 'data-car': slug });
+    return slug instanceof El ? slug : new El({ 'data-car': slug });
   }).concat(page ? [page.view, page.hero, page.price, page.other, page.bar] : []);
   // The price nodes build.py marks on a static card / car page:
   // `data-price-of="<slug>" data-price-key="p1|p7|p30|dep|tiers"`.
@@ -128,14 +130,14 @@ function makeDoc(grids, staticCars, priceSlots, page) {
   });
   return {
     doc: {
-      documentElement: { lang: page ? page.lang : 'ka' },
+      documentElement: { lang: page ? page.lang : 'ka', dir: dir || 'ltr' },
       querySelector(sel) { return page && sel === '[data-analytics-car-view]' ? page.view : page && sel === '.cardetail' ? page.detail : null; },
       querySelectorAll(sel) {
         if (sel === '[data-live-catalogue]') return all;
         if (sel === '[data-car]') return statics;
         if (sel === '[data-booking-open]') return page ? [page.hero, page.price, page.other, page.bar] : [];
         if (sel === '.crumbs a') return page ? page.crumbs : [];
-        if (sel === '[data-car], [data-live-catalogue]') return statics.concat(all);
+        if (sel === '[data-car], [data-live-catalogue], [data-fleet-near]') return statics.concat(all, near || []);
         if (sel === '[data-price-of]') return priceNodes;
         let m = sel.match(/^\[data-price-of="([^"]+)"\]$/);
         if (m) return priceNodes.filter(function (e) { return e.attrs['data-price-of'] === m[1]; });
@@ -143,8 +145,9 @@ function makeDoc(grids, staticCars, priceSlots, page) {
         if (m) return statics.filter(function (e) { return e.attrs['data-car'] === m[1]; });
         return [];
       },
-      dispatchEvent() { return true; },
+      dispatchEvent(ev) { sent.push(ev); return true; },
     },
+    sent,
     sections,
     main,
   };
@@ -196,7 +199,7 @@ function run(documents, opts) {
   (opts.categories || ['economy', 'suv', 'business', '*']).forEach(function (c) {
     grids[c] = null;
   });
-  const built = makeDoc(grids, opts.staticCars, opts.priceSlots, opts.page);
+  const built = makeDoc(grids, opts.staticCars, opts.priceSlots, opts.page, opts.near, opts.dir);
   const cfg = { projectId: 'p', cars: Object.assign({}, opts.cars) };
 
   let fetched = null, fetches = 0;
@@ -228,6 +231,7 @@ function run(documents, opts) {
       setImmediate(function () {
         resolve({ grids: grids, cfg: cfg, sections: built.sections, url: fetched,
                   main: built.main, api: win.FH_CATALOGUE_API,
+                  hiddenEvents: built.sent.filter(function (e) { return e.type === 'fh:fleet-hidden'; }),
                   fetches: function () { return fetches; },
                   statics: built.doc.querySelectorAll('[data-car]'),
                   prices: built.doc.querySelectorAll('[data-price-of]') });
@@ -907,6 +911,91 @@ test('ტელეფონით მოხსნილი, phoneLive ჩარ�
 test('დამალული მანქანა FH_CFG.cars-იდან იმ გვერდზეც ქრება, სადაც მისი ბარათი არ არის', async () => {
   const r = await run([both(0, DAY, { retired: true })], { settings: null, staticCars: ['bmw-5-series'], categories: [], priceSlots: slots('bmw-5-series'), cars: CARS() });
   assert.deepStrictEqual(Object.keys(r.cfg.cars), ['bmw-5-series']);
+});
+
+/* ── 26: `stop-card` გვერდები და დამგეგმავი ─────────────────────────────── */
+
+/* build.py-ს `_car_card`: ბარათი განყოფილებაში. `more` — განყოფილებაში სხვა რამეც არის. */
+function stopCards(slugs, more) {
+  const section = new El({ section: '' });
+  const cards = slugs.map(function (slug) {
+    const c = new El({ 'data-car': slug });
+    c.classList = { contains: (k) => k === 'card' || k === 'stop-card' };
+    c.parent = section;
+    return c;
+  });
+  section.querySelector = (sel) => (sel === '.stop-card:not([hidden])' ? cards.find((c) => !c.hidden) || null
+    : sel === '.btn' ? more || null : null);
+  return { section, cards };
+}
+const retiredTucson = fsDocOf('hyundai-tucson', { web: { name: 'Hyundai Tucson', p1: 130, retired: true, at: ago(DAY) } });
+const list = (r) => JSON.parse(JSON.stringify(r.hiddenEvents.map((e) => e.detail.slugs)));
+
+test('მარშრუტის გვერდი: დამალული მანქანის ბარათი ქრება, მეზობელი რჩება', async () => {
+  const s = stopCards(['hyundai-tucson', 'bmw-5-series']);
+  const r = await run([retiredTucson], { settings: null, categories: [], staticCars: s.cards, cars: CARS() });
+  assert.strictEqual(r.fetches(), 1, 'ბარათი თავისი ბადის გარეშეც კითხვის მიზეზია');
+  assert.deepStrictEqual(s.cards.map((c) => c.hidden), [true, false]);
+  assert.strictEqual(s.section.hidden, false);
+});
+
+test('მარშრუტის გვერდი: ტელეფონით მოხსნილი, phoneLive გამორთული, ან უპასუხო Firestore ⇒ ბარათი რჩება', async () => {
+  for (const o of [{ settings: null }, { settings: ON, httpFail: true }]) {
+    const s = stopCards(['hyundai-tucson']);
+    const r = await run([fsDocOf('hyundai-tucson', phone(0, { retired: true }))],
+      Object.assign({ categories: [], staticCars: s.cards, cars: CARS() }, o));
+    assert.strictEqual(r.fetches(), 1);
+    assert.strictEqual(s.cards[0].hidden, false);
+  }
+});
+
+test('ყველა ბარათი დამალულია ⇒ ცარიელი სათაურიც; სხვა შიგთავსიანი განყოფილება რჩება', async () => {
+  for (const more of [null, {}]) {
+    const s = stopCards(['hyundai-tucson'], more);
+    await run([retiredTucson], { settings: null, categories: [], staticCars: s.cards, cars: CARS() });
+    assert.strictEqual(s.cards[0].hidden, true);
+    assert.strictEqual(s.section.hidden, !more);
+  }
+});
+
+test('fh:fleet-hidden: დამგეგმავის გვერდი ბარათის გარეშეც კითხულობს და საიტის slug-ებს აცხადებს', async () => {
+  const near = [new El({ 'data-fleet-near': '' })];
+  const variant = fsDocOf('Hyundai_Tucson', { web: { p1: 130, retired: true, at: ago(DAY) } });
+  let r = await run([variant], { settings: null, categories: [], near, cars: CARS() });
+  assert.deepStrictEqual(list(r), [['hyundai-tucson']]);
+  assert.deepStrictEqual(Array.from(r.api.hiddenSlugs()), ['hyundai-tucson']);
+  r = await run([], { settings: null, categories: [], near, cars: CARS() });
+  assert.deepStrictEqual(list(r), [[]], 'ვიცით, რომ დამალული არ არის');
+  r = await run([variant], { settings: null, categories: [], near, cars: CARS(), httpFail: true });
+  assert.deepStrictEqual(list(r), [], 'არ ვიცით — არაფერს ვაცხადებთ');
+  assert.deepStrictEqual(Array.from(r.api.hiddenSlugs()), []);
+});
+
+test('დამგეგმავის გვერდი: სანამ მანქანის ბლოკი ახლოს არ არის, Firestore არ იკითხება', async () => {
+  let io = null;
+  function Observer(cb) { io = this; this.cb = cb; this.seen = []; }
+  Observer.prototype.observe = function (el) { this.seen.push(el); };
+  Observer.prototype.disconnect = function () {};
+  const near = [new El({ 'data-fleet-near': '' })];
+  const r = await run([retiredTucson], { settings: null, categories: [], near, cars: CARS(), observer: Observer });
+  assert.strictEqual(r.fetches(), 0);
+  assert.deepStrictEqual(io.seen, near);
+  io.cb([{ isIntersecting: true }]);
+  await new Promise((ok) => setImmediate(() => setImmediate(ok)));
+  assert.strictEqual(r.fetches(), 1);
+});
+
+// ── ვადის დიაპაზონი RTL გვერდზე ─────────────────────────────────────────
+test('„7–29" და „30+" RTL გვერდზე იზოლირებულია, LTR-ზე ტექსტი უცვლელია', async () => {
+  const docs = [fsDocOf('hyundai-tucson', { p1: 100, p7: 90, p30: 80, updatedAt: NOW }),
+    fsDocOf('audi-q5', { name: 'Audi Q5', cat: 'suv', p1: 250, p7: 230, p30: 200, updatedAt: NOW })];
+  const o = { staticCars: ['hyundai-tucson'], priceSlots: [{ slug: 'hyundai-tucson', key: 'tiers' }] };
+  const want = { ltr: ['7–29', '30+'], rtl: ['\u20667–29\u2069', '\u206630+\u2069'] };
+  for (const dir of ['ltr', 'rtl']) {
+    const r = await run(docs, Object.assign({ dir }, o)), [a, b] = want[dir];
+    assert.strictEqual(r.prices[0].textContent, a + ': 90 ₾ · ≈ $30 · ' + b + ': 80 ₾ · ≈ $30');
+    assert.ok(r.grids.suv.html.includes('<p class="tiers">' + a + ': 230 ₾ · ≈ $90 · ' + b + ': 200 ₾ · ≈ $80</p>'), r.grids.suv.html);
+  }
 });
 
 (async function () {

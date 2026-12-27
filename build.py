@@ -1550,13 +1550,13 @@ def shell(lang, current, head, body, depth, tail="", bar=True, car=None):
             cfg["youngDriver"] = {k: young_driver_note(lang, k) for k, row in YOUNG_DRIVER.items() if row}
             cfg["carCats"] = {slug: c["category"] for slug, c in CARS.items()}
         _needs_community = current == "community"
-        # The live catalogue only has somewhere to draw on the fleet page,
-        # which is the one page with a grid per category and a catch-all
-        # section. Shipping it elsewhere would be a fetch that renders nothing.
-        # …and on the home page, whose three-card teaser prints prices that
-        # the phone may have changed since the last deploy. The script draws
-        # no new cards there (no live grid); it only corrects the numbers.
-        _needs_catalogue = current in ("fleet", "index")
+        # New cards are drawn only on the fleet page (a grid per category and
+        # a catch-all section); the home page needs its prices corrected.
+        # Every other page that shows a car by name with a price — route and
+        # /car-rental/ cards, the planner — needs a hidden car taken away.
+        _needs_catalogue = (current in ("fleet", "index")
+                            or ' data-fleet-near' in body
+                            or 'class="card stop-card" data-car="' in body)
         fb = (f'\n<script>window.FH_CFG={J(cfg)};</script>'
               + (f'\n<script>window.FH_CAT={J(catalogue_cfg(lang))};</script>'
                  if _needs_catalogue else "")
@@ -3675,7 +3675,7 @@ def travel_workspace_block(lang, depth, height="72vh", hero=False, initial="expl
 <span>{E(U["left"])} <strong id="dowrpleft" class="ok"></strong></span></div>
 <div id="dowroutelist"></div>
 <span id="downostops" class="dow-nostops">{E(U["noStops"])}</span>
-<div id="dowcar2" class="dow-car static" hidden><div class="dow-car-h"><span class="dow-car-n"></span>
+<div id="dowcar2" class="dow-car static" data-fleet-near hidden><div class="dow-car-h"><span class="dow-car-n"></span>
 <span class="dow-car-p"></span></div><span class="dow-car-s"></span><span class="dow-car-r"></span>
 <select class="dow-car-sel" aria-label="{E(U["f_car"])}" hidden></select>
 <a class="dow-btn teal" style="min-height:44px;text-decoration:none" href="{page_url(lang, "contact", False)}" data-dow-book>{E(U["book"])}</a></div>
@@ -3707,7 +3707,7 @@ def travel_workspace_block(lang, depth, height="72vh", hero=False, initial="expl
 <span><i style="background:#0b2f4d"></i>{E(U["legend_ok"])}</span>
 <span><i style="background:#b9c6d1"></i>{E(U["legend_nofit"])}</span>
 <span><i style="background:#7f8c99;opacity:.55"></i>{E(U["legend_vis"])}</span></div>
-<div id="dowcar" class="dow-car float" hidden><div class="dow-car-h"><span class="dow-car-n"></span>
+<div id="dowcar" class="dow-car float" data-fleet-near hidden><div class="dow-car-h"><span class="dow-car-n"></span>
 <span class="dow-car-p"></span></div><span class="dow-car-s"></span><span class="dow-car-r"></span>
 <select class="dow-car-sel" aria-label="{E(U["f_car"])}" hidden></select>
 <a class="dow-btn teal" style="min-height:44px;text-decoration:none" href="{page_url(lang, "contact", False)}" data-dow-book>{E(U["book"])}</a></div>
@@ -3733,7 +3733,7 @@ def travel_workspace_block(lang, depth, height="72vh", hero=False, initial="expl
 <div id="dowtempty" class="dow-empty" hidden><b>{E(U["noTours"])}</b>
 <button type="button" id="dowtreset" class="dow-fbtn">{E(U["offF"])}</button></div>
 </div></div>
-<div id="dowmcta" class="dow-mcta" hidden><span id="dowmctatxt"></span>
+<div id="dowmcta" class="dow-mcta" data-fleet-near hidden><span id="dowmctatxt"></span>
 <a class="dow-btn teal" style="min-height:44px;text-decoration:none" href="{page_url(lang, "contact", False)}" data-dow-book>{E(U["book"])}</a></div>
 </section>'''
     js = (EXPLORER_JS % {"js": LEAFLET_JS, "base": J(base),
@@ -4458,7 +4458,8 @@ def _car_card(lang, slug):
     img = (f'<a class="stop-img" href="{car_url(lang, slug, False)}" tabindex="-1" aria-hidden="true">'
            f'<img src="{E(card_img(c["image"]))}" alt="" loading="lazy" decoding="async"></a>'
            if c.get("image") else car_plate(lang, c.get("category", "economy")))
-    return (f'<div class="card stop-card">{img}'
+    # `data-car`: catalogue.js hides the card when the owner hides the car.
+    return (f'<div class="card stop-card" data-car="{E(slug)}">{img}'
             f'<h3><a href="{car_url(lang, slug, False)}">{E(L["name"])}</a></h3>'
             f'<p>{E(specs)}</p>'
             f'<span class="price">{E(price_from_text(lang, price))}</span>'
@@ -5998,7 +5999,7 @@ def render_trip_page(lang):
         f'<h2>{E(labels["waypoints_title"])}</h2><div class="cards" id="tripstops"></div>'
         f'<div class="cta"><h2>{E(u["ui"]["book_title"])}</h2>'
         f'<p>{inline(u["ui"]["book_text"], lang)}</p><div class="row">'
-        f'<a class="btn" id="tripbook" href="{page_url(lang, "contact", False)}">{E(u["nav"]["contact"])}</a>'
+        f'<a class="btn" id="tripbook" href="{page_url(lang, "contact", False)}" data-fleet-near>{E(u["nav"]["contact"])}</a>'
         f'<a class="btn ghost" id="tripplanner" href="{labels["plannerUrl"]}">{E(t["toPlanner"])}</a>'
         f'<button type="button" class="btn ghost" id="tripshare">{E(t["share"])}</button>'
         f'<button type="button" class="btn ghost" id="tripprint">{E(t["print"])}</button>'
@@ -6131,6 +6132,7 @@ def render_app_page(lang):
     fh_cfg["plannerUrl"] = page_url(lang, "map", False) + "#planner"
     fh_cfg["siteUrl"] = SITE_URL
     fh_cfg["season"] = SEASON_CFG
+    fh_cfg["cars"] = CAR_PRICES   # catalogue.js: which slugs are ours to hide
     fh_cfg["whatsapp"] = str(SITE.get("whatsapp") or SITE.get("mobile_e164")
                              or SITE.get("phone_e164", "")).replace("+", "").replace(" ", "")
     fh_cfg["t"] = {k: u["ui"][k] for k in (
@@ -6347,7 +6349,7 @@ def render_app_page(lang):
         <button type="button" id="doaroutemap" style="min-height:46px;padding:0 14px;border:1px solid #0b2f4d;border-radius:10px;background:#fff;color:#0b2f4d;font-size:14px;font-weight:600">{E(t["tabMap"])}</button>
       </div>
 
-      <div id="doacar" hidden style="padding:12px;background:#fff;border:1px solid #dde5ec;border-radius:14px;display:flex;flex-direction:column;gap:6px">
+      <div id="doacar" data-fleet-near hidden style="padding:12px;background:#fff;border:1px solid #dde5ec;border-radius:14px;display:flex;flex-direction:column;gap:6px">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
           <span id="doacarname" style="font-size:15px;font-weight:700"></span>
           <span id="doacarprice" style="font-size:14px;font-weight:700;color:#0b7a55"></span>
@@ -6452,7 +6454,7 @@ def render_app_page(lang):
 
   <div id="doatoast" role="status" hidden style="position:absolute;left:12px;right:12px;bottom:80px;z-index:800;padding:12px 14px;background:#0b2f4d;color:#fff;border-radius:12px;font-size:14px;text-align:center"></div>
 </div>
-<script>window.DOAT={J(doat)};window.FH_CFG={J(fh_cfg)};</script>
+<script>window.DOAT={J(doat)};window.FH_CFG={J(fh_cfg)};window.FH_CAT={J(catalogue_cfg(lang))};</script>
 <script>
 document.addEventListener('click',function(e){{var b=e.target.closest('[data-acc]');if(!b||!window.DOA_GO)return;window.DOA_GO(b.getAttribute('data-acc'));}});
 </script>
@@ -6460,6 +6462,7 @@ document.addEventListener('click',function(e){{var b=e.target.closest('[data-acc
 <script src="{LEAFLET_JS}"></script>
 <script defer src="/assets/weather.js"></script>
 <script defer src="{ASSET["app_mobile"]}"></script>
+<script defer src="{ASSET.get("catalogue", "/assets/catalogue.js")}"></script>
 <script type="module" src="{ASSET.get("auth", "/assets/auth.js")}"></script>
 <script defer src="{ASSET.get("app", "/assets/app.js")}"></script>
 </body>
