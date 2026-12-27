@@ -566,17 +566,26 @@ html,body{{overflow-x:hidden;max-width:100%}}
   background:var(--brand);color:var(--on-brand);font-weight:700;font-size:14px}}
 
 /* F-9 · A rental page with no way to start a rental. One primary action,
-   pinned on small screens where the header CTA scrolls away. */
-.act-bar{{position:fixed;inset-inline:0;bottom:0;z-index:60;display:none;gap:10px;
-  padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+   pinned on small screens where the header CTA scrolls away. The three labels
+   sit under their icons: "Забронировать" beside an icon does not fit a third
+   of a 320px screen. */
+.act-bar{{position:fixed;inset-inline:0;bottom:0;z-index:60;display:none;gap:8px;
+  padding:8px 12px calc(8px + env(safe-area-inset-bottom));
   background:color-mix(in srgb,var(--bg-2) 94%,transparent);
   backdrop-filter:saturate(140%) blur(10px);
   border-top:1px solid var(--line);box-shadow:0 -6px 22px rgba(14,35,51,.08)}}
-.act-bar .btn{{flex:1 1 0;min-height:48px;font-size:15.5px}}
+.act-bar .btn{{flex:1 1 0;min-width:0;min-height:52px;padding:5px 4px;flex-direction:column;gap:3px;
+  font-size:13px;line-height:1.2;text-align:center;text-decoration:none;white-space:nowrap}}
+/* RTL-ის `a[href^="tel:"]` წესი ზარის ღილაკს inline-block-ად აქცევდა. */
+[dir] .act-bar a.btn{{display:inline-flex;direction:inherit}}
+.act-bar .btn:first-child{{flex-grow:1.35}}
+.act-bar svg{{width:19px;height:19px;flex:none}}
 @media (max-width:760px){{
-  .act-bar{{display:flex}}
-  body.has-actbar{{padding-bottom:74px}}
+  .act-bar:not([hidden]){{display:flex}}
+  body.has-actbar{{padding-bottom:calc(69px + env(safe-area-inset-bottom))}}
 }}
+body.booking-open .act-bar{{display:none!important}}
+@media print{{ .act-bar{{display:none!important}} }}
 
 /* Home: six places as photographs. A sentence about 267 attractions is a
    claim; six pictures are the reason to rent the car. */
@@ -1099,7 +1108,7 @@ nav.main{{justify-self:start;min-width:0;margin-inline-start:0}}
 .authlink:hover{{background:color-mix(in srgb,var(--brand) 12%,var(--surface-2))}}
 .auth-user-icon{{width:17px;height:17px;border:1.8px solid currentColor;border-radius:50%;position:relative}}
 .auth-user-icon::after{{content:"";position:absolute;width:21px;height:10px;border:1.8px solid currentColor;
-  border-bottom:0;border-radius:13px 13px 0 0;inset-inline-start:50%;top:15px;transform:translateX(-50%)}}
+  border-bottom:0;border-radius:13px 13px 0 0;left:50%;top:15px;transform:translateX(-50%)}}
 .ava{{width:30px;height:30px;overflow:hidden}}.ava img{{width:100%;height:100%;object-fit:cover;display:block}}
 .authdlg{{background:rgba(2,8,16,.78);backdrop-filter:blur(10px)}}
 body.auth-open{{overflow:hidden}}
@@ -1705,18 +1714,15 @@ html,body{{max-width:100%;overflow-x:hidden}}
 main>.sec+section.sec{{border-top:1px solid #e3e8eb}}
 
 /* Installable Android/iPhone application prompt. */
-.app-install-card{{position:fixed;z-index:95;inset-inline-end:18px;bottom:18px;width:min(430px,calc(100% - 36px));display:grid;grid-template-columns:48px minmax(0,1fr) auto 28px;align-items:center;gap:10px;padding:12px;background:rgba(255,255,255,.98);border:1px solid #d7e0e4;border-radius:16px;box-shadow:0 18px 48px rgba(20,38,45,.18);color:#15262d}}
+.app-install-card{{position:fixed;z-index:95;inset-inline-end:18px;bottom:18px;width:min(430px,calc(100% - 36px));display:grid;grid-template-columns:48px minmax(0,1fr) 44px;align-items:center;gap:10px;padding:12px;background:rgba(255,255,255,.98);border:1px solid #d7e0e4;border-radius:16px;box-shadow:0 18px 48px rgba(20,38,45,.18);color:#15262d}}
 .app-install-card img{{width:48px;height:48px;border-radius:12px}}
 .app-install-card div{{display:grid;gap:2px}}
 .app-install-card strong{{font-size:13px;line-height:1.3}}
-.app-install-card span{{font-size:11px;line-height:1.35;color:#667681}}
-.app-install-action{{min-height:38px;padding:7px 12px;border:0;border-radius:10px;background:#0d94ae;color:#fff;font:700 12px var(--font);cursor:pointer}}
-.app-install-close{{width:28px;height:28px;padding:0;border:0;background:transparent;color:#657681;font-size:20px;cursor:pointer}}
+.app-install-card span{{font-size:13px;line-height:1.35;color:#667681}}
+.app-install-close{{width:44px;height:44px;padding:0;border:0;background:transparent;color:#657681;font-size:20px;cursor:pointer}}
 @media(max-width:600px){{
-  .app-install-card{{inset-inline:10px;bottom:10px;width:auto;grid-template-columns:42px minmax(0,1fr) auto 24px;padding:10px;gap:8px;border-radius:14px}}
+  .app-install-card{{inset-inline:10px;bottom:10px;width:auto;grid-template-columns:42px minmax(0,1fr) 44px;padding:10px;gap:8px;border-radius:14px}}
   .app-install-card img{{width:42px;height:42px;border-radius:10px}}
-  .app-install-card span{{font-size:10px}}
-  .app-install-action{{padding-inline:10px}}
 }}
 
 /* Localized electronic business card — Road Pass. */
@@ -1777,7 +1783,7 @@ body{{
 
 /* ═══════════ Drive On Pages — მომხმარებლის ღია მაკეტის ზუსტი ფენა ═══════════ */
 :root{{
-  --ink:#0e2333;--ink-2:#5a6b7b;--ink-3:#718091;--line:#dde5ec;--line-2:#e9eef2;
+  --ink:#0e2333;--ink-2:#5a6b7b;--ink-3:#5f7080;--line:#dde5ec;--line-2:#e9eef2;
   --bg:#f4f7f9;--bg-2:#eef3f7;--bg-3:#eef3f7;--surface:#ffffff;--surface-2:#f7f9fb;
   --brand:#0b2f4d;--brand-2:#0d94ae;--brand-ink:#0e2333;--accent:#0d94ae;--on-brand:#fff;
   --ok:#0b7a55;--radius:12px
@@ -1792,14 +1798,15 @@ a{{color:#0b5f73}}
 .home-more-wrap .sec:nth-of-type(even),main>.sec.alt{{background:#f7f9fb}}
 .home-more-wrap .sec:nth-of-type(odd),main>.sec:not(.alt):not(.maphero){{background:#fff}}
 .digital-card-page{{background-color:#eef2f5;background-image:none}}
-.btn{{min-height:40px;padding:9px 16px;border-radius:10px;background:#0d94ae;color:#fff;
-  font-weight:600;box-shadow:none}}
-.btn:hover{{background:#0b8399;text-decoration:none;filter:none}}
+/* თეთრი ტექსტი: #0d94ae-ზე 3.6:1 იყო და WhatsApp-ის მწვანეზე 3.0:1; ახლა ორივეზე 5:1. */
+.btn{{min-height:40px;padding:9px 16px;border-radius:10px;background:#0b7a90;color:#fff;
+  font-weight:600;box-shadow:none;text-align:center}}
+.btn:hover{{background:#096377;text-decoration:none;filter:none}}
 .btn.alt{{background:var(--brand);color:#fff;border:0}}
 .btn.alt:hover{{background:#123f63;color:#fff}}
 .btn.ghost{{background:#fff;color:var(--ink);border:1px solid var(--line)}}
 .btn.ghost:hover{{background:#fff;color:var(--brand);border-color:var(--brand)}}
-.btn.wa{{background:#1faa53}}
+.btn.wa{{background:#12803f}}
 /* ── ჰედერი — Drive On Pages მაკეტის ზუსტი განლაგება (ყველა სიგანეზე) ── */
 .sr-only{{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 body{{padding-inline-start:0!important}}
@@ -1832,15 +1839,17 @@ body{{padding-inline-start:0!important}}
 .head-app-menu{{position:absolute;top:46px;inset-inline-end:0;z-index:720;min-width:240px;background:#fff;
   border:1px solid #dde5ec;border-radius:14px;box-shadow:0 14px 30px rgba(14,35,51,.16);padding:6px;
   display:flex;flex-direction:column;gap:2px}}
-.head-app-menu a,.head-app-soon{{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
+.head-app-menu a,.head-app-install{{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;
   color:#0e2333;text-decoration:none}}
 .head-app-menu a:hover{{background:#eefafc;color:#0b5f73;text-decoration:none}}
-.head-app-menu a>span,.head-app-soon>span{{display:flex;flex-direction:column;gap:1px;min-width:0}}
+.head-app-menu a>span,.head-app-install>span{{display:flex;flex-direction:column;gap:1px;min-width:0}}
 .head-app-menu b{{font-size:14px;font-weight:700}}
 .head-app-menu small{{font-size:12px;color:#5a6b7b}}
 .head-app-menu a svg{{color:#0d94ae;flex:0 0 auto}}
-.head-app-soon{{opacity:.55;cursor:default}}
-.head-app-soon svg{{color:#718091;flex:0 0 auto}}
+.head-app-install{{width:100%;border:0;background:transparent;font:inherit;text-align:start;cursor:pointer}}
+.head-app-install:hover{{background:#eefafc}}
+.head-app-install svg{{color:#0d94ae;flex:0 0 auto}}
+.head-app-menu [hidden]{{display:none}}
 @media(max-width:760px){{.head-app summary>span{{display:none}}.head-app summary{{width:40px;padding:0;justify-content:center}}
   .head-app summary svg:last-child{{display:none}}}}
 .head-top .authbox{{position:static!important;inset:auto!important;display:flex;align-items:center;
@@ -1865,17 +1874,15 @@ body{{padding-inline-start:0!important}}
    არაფერი ამბობდა, რომ გაგრძელება აქვს: მოჭრილი ღილაკი უბრალოდ მოჭრილად
    გამოიყურებოდა და კლიენტი ასკვნიდა, რომ ის გვერდი არ არსებობს.
 
-   ფონის გრადიენტების ხერხი აქ არ გამოდგება — ღილაკებს თავისი
-   გაუმჭვირვალე ფონი აქვთ და ელემენტის ფონს ზემოდან ფარავენ. `mask`
-   თვითონ შიგთავსს ასუსტებს, ღილაკის ჩათვლით, ამიტომ მუშაობს. იგივე
-   ხერხია, რაც `nav.main>ul`-ს უკვე აქვს.
-
-   მუდმივად ორივე კიდეზეა, რაც ზუსტი არ არის: ბოლომდე გასრიალებისასაც
-   რჩება. სამაგიეროდ 900px-ზე ზემოთ რიგი იკეცება და არ სრიალებს — იქ
-   მასკა ცალკე იხსნება, რომ ფართო ეკრანზე ცრუ მინიშნება არ გაჩნდეს. */
-.head-tabs{{
-  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);
-  mask-image:linear-gradient(to right,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}}
+   `mask-image` აქ ადრე იდგა და „•••" მენიუსაც ჭრიდა: მენიუ ამავე რიგის
+   შვილია და ტელეფონზე მის ქვემოთ იხსნება, ნიღაბი კი რიგის გარეთ ყველაფერს
+   მალავს — მენიუ იხსნებოდა და არ ჩანდა. ამიტომ მინიშნება ბოლო კიდეზე
+   მიწებებული გადასვლაა, რომელიც მხოლოდ ღილაკებს ფარავს. */
+@media(max-width:899px){{
+  .head-tabs::after{{content:"";position:sticky;inset-inline-end:-16px;flex:0 0 26px;height:44px;
+    margin-inline-start:-32px;pointer-events:none;background:linear-gradient(to right,rgba(255,255,255,0),#fff)}}
+  [dir=rtl] .head-tabs::after{{background:linear-gradient(to left,rgba(255,255,255,0),#fff)}}
+}}
 .head-tabs ul{{display:flex;align-items:center;gap:6px;list-style:none;margin:0;padding:0}}
 .head-tabs li{{margin:0;width:auto;display:block}}
 .head-tabs ul a{{display:flex;align-items:center;height:40px;padding:0 14px;border:1px solid var(--line);
@@ -1902,8 +1909,7 @@ body{{padding-inline-start:0!important}}
   white-space:nowrap;text-decoration:none;flex:0 0 auto}}
 .plan-cta:hover{{background:var(--brand);color:#fff;text-decoration:none}}
 @media(min-width:900px){{
-  /* აღარ სრიალებს — მასკაც ზედმეტია. */
-  .head-tabs{{overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none}}
+  .head-tabs{{overflow:visible;flex-wrap:wrap}}
 }}
 @media(max-width:640px){{
   .head-top{{min-height:52px;padding:6px 12px}}
@@ -1952,9 +1958,9 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 .dow-btn.outline:hover{{background:#eef4f8}}
 .dow-btn.ghost{{background:#fff;color:var(--ink);border:1px solid var(--line)}}
 .dow-btn.ghost:hover{{background:#f1f6f8}}
-.dow-btn.teal{{background:var(--accent);color:#fff;text-align:start;justify-content:flex-start;
+.dow-btn.teal{{background:#0b7a90;color:#fff;text-align:start;justify-content:flex-start;
   padding:0 12px;font-size:13px}}
-.dow-btn.teal:hover{{background:#0b7f96}}
+.dow-btn.teal:hover{{background:#096377}}
 .dow-btn.teal.big{{height:44px;font-size:14px}}
 .dow-btn.sm{{height:36px;padding:0 12px;font-size:13px}}
 .dow-formwrap{{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;
@@ -2052,6 +2058,9 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 .land-hero-img{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}}
 .land-hero-fade{{position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(90deg,rgba(255,255,255,.97) 0%,rgba(255,255,255,.92) 30%,rgba(255,255,255,.42) 56%,rgba(255,255,255,.06) 78%,rgba(255,255,255,0) 100%)}}
+/* RTL-ში ტექსტი მარჯვნივ დგას: ნათელი მხარეც და ფოტოს ცარიელი ნახევარიც იქ გადადის. */
+[dir=rtl] .land-hero-fade{{background:linear-gradient(270deg,rgba(255,255,255,.97) 0%,rgba(255,255,255,.92) 30%,rgba(255,255,255,.42) 56%,rgba(255,255,255,.06) 78%,rgba(255,255,255,0) 100%)}}
+[dir=rtl] .land-hero-img{{transform:scaleX(-1)}}
 .land-hero-copy{{position:relative;pointer-events:none;padding:56px 40px 0;display:flex;flex-direction:column;gap:14px;max-width:620px}}
 .land-hero-copy h1{{margin:0;font-size:40px;line-height:1.16;font-weight:800;letter-spacing:-.4px;color:#0e2333;text-wrap:pretty}}
 .land-hero-copy p{{margin:0;font-size:16px;line-height:1.5;color:#41525f;max-width:400px;text-wrap:pretty}}
@@ -2068,14 +2077,16 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 .land-arrow{{width:38px;height:38px;border-radius:999px;background:#fff;border:1px solid;display:grid;place-items:center;margin-top:4px}}
 .land-arrow svg{{transition:transform .16s ease}}
 .land-card:hover .land-arrow svg{{transform:translateX(3px)}}
+[dir=rtl] .land-arrow svg{{transform:scaleX(-1)}}
+[dir=rtl] .land-card:hover .land-arrow svg{{transform:translateX(-3px) scaleX(-1)}}
 .land-stats{{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 24px 24px;border:1px solid #e6edf2;border-radius:16px;background:#fff;overflow:hidden}}
 .land-stat{{display:flex;align-items:center;gap:12px;padding:18px 20px;border-inline-end:1px solid #eef3f6}}
 .land-stat:last-child{{border-inline-end:0}}
 .land-stat-ico{{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:0 0 auto}}
 .land-stat-t{{display:flex;flex-direction:column;line-height:1.25;min-width:0}}
 .land-stat-t b{{font-size:20px;font-weight:700}}
-.land-stat-t span{{font-size:12px;color:#5a6b7b;white-space:nowrap}}
-@media(max-width:900px){{.land-cards{{grid-template-columns:repeat(2,1fr)}}.land-stats{{grid-template-columns:repeat(2,1fr)}}
+.land-stat-t span{{font-size:12px;color:#5a6b7b}}
+@media(max-width:900px){{.land-cards{{grid-template-columns:repeat(2,1fr)}}.land-stats{{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .land-stat:nth-child(2){{border-inline-end:0}}.land-stat{{border-bottom:1px solid #eef3f6}}
   .land-stat:nth-child(3),.land-stat:nth-child(4){{border-bottom:0}}}}
 /* F-1 · The hero carried no call to action at any viewport width, so the
@@ -2090,6 +2101,8 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 
 @media(max-width:640px){{.land-cards{{grid-template-columns:1fr}}
   .land{{padding:10px}}.land-shell{{border-radius:16px}}.land-stats{{margin:14px 14px 18px}}
+  .land-stat{{padding:14px 10px;gap:8px}}.land-stat-ico{{width:34px;height:34px}}
+  .land-stat-t span{{overflow-wrap:anywhere}}
   /* F-7 · At 390px the headline and lead were clipped: the copy is nested
      inside the photo box and was overlaid on a full-bleed image with no room
      of its own. On small screens the photo becomes a band across the top and
@@ -2099,12 +2112,12 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
   .land-hero{{min-height:0}}
   .land-hero-photo{{min-height:0;display:flow-root}}
   .land-hero-img{{height:min(210px,30vh);bottom:auto}}
-  .land-hero-fade{{height:min(210px,30vh);inset-block-end:auto;
+  .land-hero-fade,[dir=rtl] .land-hero-fade{{height:min(210px,30vh);inset-block-end:auto;
     background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.72))}}
   .land-hero-copy{{padding:calc(min(210px,30vh) + 18px) 16px 22px;max-width:none}}
   .land-hero-copy h1{{font-size:clamp(25px,7.2vw,31px)}}
   .land-hero-copy p{{max-width:none}}
-  .land-hero-cta .btn{{flex:1 1 46%}}
+  .land-hero-cta .btn{{flex:1 1 46%;padding:8px 12px;line-height:1.3}}
 }}
 
 /* Workspace intro — ჰერო ზოლი ფოტოთი და მოტივტივე დამგეგმავი ბარათი */
@@ -2112,6 +2125,8 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 .dow-intro::before{{content:"";position:absolute;inset:0;background:url("/assets/rentup-planner-hero.jpg") center/cover no-repeat}}
 .dow-intro::after{{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(90deg,rgba(255,255,255,.96) 0%,rgba(255,255,255,.9) 34%,rgba(255,255,255,.3) 62%,rgba(255,255,255,0) 100%)}}
+[dir=rtl] .dow-intro::before{{transform:scaleX(-1)}}
+[dir=rtl] .dow-intro::after{{background:linear-gradient(270deg,rgba(255,255,255,.96) 0%,rgba(255,255,255,.9) 34%,rgba(255,255,255,.3) 62%,rgba(255,255,255,0) 100%)}}
 .dow-intro>*{{position:relative;z-index:2}}
 .dow-intro h1{{font-size:30px!important}}
 .dow-prow{{background:#fff;border:1px solid var(--line)!important;border-radius:14px;
@@ -2292,8 +2307,8 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 .dow-brow2 input{{height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;
   font-size:14px;color:var(--ink)}}
 .dow-alert{{font-size:12px;color:#8c2d20}}
-.dow-btn.tealsolid{{background:var(--accent);color:#fff;text-decoration:none}}
-.dow-btn.tealsolid:hover{{background:#0b7f96;color:#fff}}
+.dow-btn.tealsolid{{background:#0b7a90;color:#fff;text-decoration:none}}
+.dow-btn.tealsolid:hover{{background:#096377;color:#fff}}
 .dow-ret{{display:flex;gap:6px;align-items:center}}
 .dow-ret select,.dow-ret input{{height:36px;padding:0 8px;border:1px solid var(--line);border-radius:10px;
   background:#fff;font-size:12.5px;color:var(--ink);max-width:230px}}
@@ -2400,6 +2415,77 @@ main .lead,p.lead{{font-size:15px;color:var(--ink-2)}}
 .road-pass-brand img{{width:30cqw;height:7.8cqw;object-fit:contain;object-position:left center;transform:none}}
 html[dir="rtl"] .road-pass-brand img{{object-position:right center}}
 .authbrand{{width:150px;height:46px}}.authbrand img{{width:150px;height:40px}}
+
+/* ═══ ტელეფონი: გაშვებამდელი გასწორებები (2026-12-27) ═══
+   ყველა მართვის ელემენტი ≥44px, ველები ≥16px (iOS უფრო პატარაზე გვერდს ზუმავს),
+   და 320px-ზეც არაფერი სცდება ეკრანს. */
+.lang-nav{{position:relative}}
+.lang-short{{display:none}}
+.article a.btn{{text-decoration:none}}
+.article a.btn:not(.ghost),.article a.btn:not(.ghost):hover{{color:#fff}}
+.contact-facts .v{{font-family:inherit}}
+@media(max-width:760px){{
+  .btn,.btn.sm{{min-height:44px}}
+  .dow-intro .dow-btn{{min-height:44px}}
+  .cform input,.cform textarea,.dow-f input,.dow-f select,.dow-filters input[type=search],
+  .dow-selrow select,.dow-budstep input,.dow-ret select,.dow-ret input{{font-size:16px}}
+  /* APK-ისა და ინსტალაციის მენიუ 40px-იან ღილაკს მიჰყვებოდა და ეკრანს სცდებოდა. */
+  .head-app-menu{{position:fixed;inset-inline:12px;top:58px;min-width:0}}
+  .site-foot .foot-compact a[href]{{display:inline-flex;align-items:center;min-height:44px}}
+  .foot-compact nav,.foot-contact{{gap:0 20px}}
+  .pstrip-head{{flex-wrap:wrap}}
+  .pstrip-head h2{{min-width:0;overflow-wrap:anywhere}}
+  /* ვიზიტკა: ფიქსირებული პროპორცია „კონტაქტის შენახვას" ვიწრო ეკრანზე ჭრიდა. */
+  .card-languages a{{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0}}
+  .road-pass-card{{aspect-ratio:auto}}
+  .road-pass-top{{height:auto;padding-block:8px}}
+  .road-pass-body{{height:auto}}
+  /* ჰედერი — პანელის სიგანეზე და არა 640px-ზე, რომ შუალედში 40px აღარ დარჩეს. */
+  .head-top{{gap:6px;padding:6px 12px}}
+  .head-tabs{{padding:8px 12px}}
+  .head-top .authtext{{display:none}}
+  .head-app summary{{width:44px;height:44px}}
+  .head-top .authbox{{min-width:44px;min-height:44px}}
+  .head-top .authlink{{width:44px!important;height:44px;min-height:44px;padding:0;justify-content:center}}
+  .head-top .notify-button{{width:44px;height:44px}}
+  .head-tabs ul a,.head-tabs .nav-more summary,.plan-cta{{height:44px}}
+  .head-tabs .nav-more details>ul{{top:122px}}
+  .head-tabs .nav-more details>ul a{{min-height:44px;font-size:15px}}
+  /* სრული სახელი სიაშია; ჰედერში კოდი ჩანს, თორემ 320px-ზე რიგი აღარ ეტევა. */
+  .lang-nav{{display:flex;align-items:center;justify-content:center;width:62px;height:44px;
+    border:1px solid var(--line);border-radius:10px;background:#fff}}
+  .lang-nav:focus-within{{outline:3px solid var(--accent);outline-offset:2px}}
+  .lang-short{{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:600;color:var(--ink)}}
+  .lang-nav select{{position:absolute;inset:-1px;width:62px;height:44px;opacity:0;font-size:16px}}
+}}
+@media(max-width:640px){{
+  .dow-intro-b{{flex-wrap:wrap;width:100%;margin-inline-start:0}}
+  .dow-intro .dow-btn{{height:auto;min-height:44px;padding:8px 14px;flex:1 1 30%;text-align:center;
+    justify-content:center;line-height:1.25}}
+  .dow-f>label,.dow-f>span{{font-size:13px}}
+  .dow-f input[type=date]{{padding:0 6px}}
+  .dow-fbtn{{width:100%;min-width:0;padding:0 8px;white-space:normal;line-height:1.15;text-align:start}}
+  .dow-step{{height:46px;grid-template-columns:36px minmax(0,1fr) 36px}}
+  .dow-step div{{white-space:normal;text-align:center;font-size:13px;line-height:1.1}}
+}}
+@media(max-width:600px){{body.has-actbar .app-install-card{{bottom:calc(79px + env(safe-area-inset-bottom))}}}}
+@media(max-width:560px){{
+  .pstrip{{margin-inline:-12px;padding-inline:12px;scroll-padding-inline:12px}}
+}}
+@media(max-width:360px){{
+  .logo img.logo-word,.head-top .logo img.logo-word{{height:28px}}
+  /* 16px-იანი წელი კალენდრის ხატულას ებჯინებოდა. */
+  .dow-f input[type=date]{{padding:0 4px;letter-spacing:-.03em}}
+  .dow-f input[type=date]::-webkit-calendar-picker-indicator{{margin-inline-start:2px;width:15px}}
+  .land-stat{{padding-inline:8px;gap:6px}}
+  .land-stat-ico{{width:26px;height:26px}}.land-stat-ico svg{{width:15px;height:15px}}
+}}
+
+/* 404: ერთი ბლოკი ენაზე, ჩანს მხოლოდ ერთი. */
+.head-top .logo[hidden]{{display:none}}
+.e404 ul{{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:10px}}
+.e404-langs{{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:28px;padding-top:14px;border-top:1px solid var(--line)}}
+.e404-langs a{{display:inline-flex;align-items:center;min-height:44px}}
 
 /* ═══ RentUp AI · chat widget (static/assistant.js) ═══
    Emitted only when site.yml → ai_assistant.endpoint is set. The button

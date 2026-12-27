@@ -883,7 +883,7 @@ def branches_html(lang):
         maps = b.get("maps") or {}
         links = " · ".join(f'<a href="{E(maps[k])}" rel="noopener" target="_blank">{E(BRANCH_MAP_LABELS[k])}</a>'
                            for k in ("google", "yandex", "twogis", "apple") if maps.get(k))
-        items.append(f'<li><b>{E(a["street"])}, {E(a["city"])}</b> · {E(b["opens"])}–{E(b["closes"])} · '
+        items.append(f'<li><b>{E(a["street"])}, {E(a["city"])}</b> · <bdi dir="ltr">{E(b["opens"])}–{E(b["closes"])}</bdi> · '
                      f'<a dir="ltr" href="tel:{E(b["phone_e164"])}">{E(b["phone_e164"])}</a>'
                      + (f'<br>{links}' if links else "") + '</li>')
     return f'<ul class="branches">{"".join(items)}</ul>'
@@ -1187,18 +1187,35 @@ def head_html(lang, current, title, desc, keywords, url, alternates, depth, ld,
 </script>"""
 
 
-def header_html(lang, current):
+def language_targets(head, current):
+    """იგივე გვერდი თითოეულ ენაზე: {ენა: ფარდობითი მისამართი}.
+
+    წყარო იგივე hreflang ბმულებია, რომელსაც გვერდი საძიებოს აწვდის. noindex
+    გვერდებს ისინი არ აქვთ, მაგრამ თარგმანი აქვთ, ამიტომ იქ მისამართი
+    პირდაპირ იწერება. ვისაც წყვილი არ აქვს, იმ ენის მთავარზე მიდის."""
+    targets = {l: lang_root(l) for l in LANGS}
+    if current == "trip":
+        return {l: lang_root(l) + "trip/" for l in LANGS}
+    if _noindex(current):
+        return {l: page_url(l, current, False) for l in LANGS}
+    for l, url in re.findall(r'<link rel="alternate" hreflang="(\w+)" href="([^"]+)"', head):
+        if l in targets:
+            targets[l] = url.removeprefix(SITE_URL)
+    return targets
+
+
+def header_html(lang, current, targets):
     u = UI[lang]
     app_copy = {
-        "ka": ("აპლიკაცია", "Android APK", "iPhone / iOS", "ჩამოტვირთეთ Android-ზე", "ინსტალაციის ინსტრუქცია"),
-        "en": ("App", "Android APK", "iPhone / iOS", "Download for Android", "Installation instructions"),
-        "ru": ("Приложение", "Android APK", "iPhone / iOS", "Скачать для Android", "Инструкция по установке"),
-        "fa": ("اپلیکیشن", "Android APK", "iPhone / iOS", "دانلود برای اندروید", "راهنمای نصب"),
-        "he": ("אפליקציה", "Android APK", "iPhone / iOS", "הורדה לאנדרואיד", "הוראות התקנה"),
-        "ar": ("التطبيق", "Android APK", "iPhone / iOS", "تنزيل لأندرويد", "تعليمات التثبيت"),
+        "ka": ("აპლიკაცია", "Android APK", "iPhone / iOS", "ჩამოტვირთეთ Android-ზე", "ინსტალაციის ინსტრუქცია", "RentUp აპლიკაცია", "ინსტალაცია"),
+        "en": ("App", "Android APK", "iPhone / iOS", "Download for Android", "Installation instructions", "RentUp app", "Install"),
+        "ru": ("Приложение", "Android APK", "iPhone / iOS", "Скачать для Android", "Инструкция по установке", "Приложение RentUp", "Установить"),
+        "fa": ("اپلیکیشن", "Android APK", "iPhone / iOS", "دانلود برای اندروید", "راهنمای نصب", "اپلیکیشن RentUp", "نصب"),
+        "he": ("אפליקציה", "Android APK", "iPhone / iOS", "הורדה לאנדרואיד", "הוראות התקנה", "אפליקציית RentUp", "התקנה"),
+        "ar": ("التطبيق", "Android APK", "iPhone / iOS", "تنزيل لأندرويد", "تعليمات التثبيت", "تطبيق RentUp", "تثبيت"),
     }[lang]
-    app_soon = {"ka": "მალე", "en": "Coming soon", "ru": "Скоро", "fa": "به‌زودی",
-                "he": "בקרוב", "ar": "قريباً"}[lang]
+    more_label = {"ka": "მეტი", "en": "More", "ru": "Ещё", "fa": "بیشتر",
+                  "he": "עוד", "ar": "المزيد"}[lang]
     CUR = ' aria-current="page"'
     # RentUp Pages მაკეტი: ტაბები — მთავარი გვერდები; დანარჩენი "..." მენიუში.
     more_pages = {"terms", "faq", "blog", "software"}
@@ -1211,11 +1228,11 @@ def header_html(lang, current):
         f'{CUR if p == current else ""}>{E(u["nav"][p])}</a></li>'
         for p in PAGE_ORDER if p in more_pages)
     lang_opts = "".join(
-        f'<option value="{page_url(l, "card", False) if current == "card" else lang_root(l)}"'
+        f'<option value="{E(targets[l])}"'
         f'{" selected" if l == lang else ""}>{E(LANG_LABEL[l])}</option>'
         for l in LANGS)
     lang_links = "".join(
-        f'<a href="{page_url(l, "card", False) if current == "card" else lang_root(l)}" hreflang="{l}" lang="{l}">'
+        f'<a href="{E(targets[l])}" hreflang="{l}" lang="{l}">'
         f'{LANG_SHORT[l]}</a> ' for l in LANGS)
     plan_label = {"ka": "დაგეგმე მოგზაურობა", "en": "Plan a trip", "ru": "Спланируйте поездку",
                   "fa": "سفر را برنامه‌ریزی کنید", "he": "תכננו נסיעה", "ar": "خطّط رحلتك"}[lang]
@@ -1241,18 +1258,22 @@ def header_html(lang, current):
 <a class="app-download" href="/assets/downloads/rentup-android.apk" download>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"></path><path d="M4 19h16"></path></svg>
 <span><b>{E(app_copy[1])}</b><small>{E(app_copy[3])}</small></span></a>
-<button type="button" class="head-app-soon" data-ios-install>
+<button type="button" class="head-app-install" data-app-install hidden>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+<span><b>{E(app_copy[5])}</b><small>{E(app_copy[6])}</small></span></button>
+<button type="button" class="head-app-install" data-ios-install hidden>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"></rect><path d="M10.5 18.5h3"></path></svg>
-<span><b>{E(app_copy[2])}</b><small>{E(app_soon)}</small></span></button>
+<span><b>{E(app_copy[2])}</b><small>{E(app_copy[4])}</small></span></button>
 </div>
 </details>
 <label class="lang-nav"><span class="sr-only">{E(u['ui']['lang_label'])}</span>
-<select onchange="location.href=this.value">{lang_opts}</select></label>
+<span class="lang-short" aria-hidden="true">{LANG_SHORT[lang]}<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"></path></svg></span>
+<select onchange="location.href=this.value+location.search+location.hash" autocomplete="off">{lang_opts}</select></label>
 <noscript><span class="lang-links">{lang_links}</span></noscript>
 <div id="authbox" class="authbox"></div>
 </div>
 <nav class="head-tabs" aria-label="{E(u['ui']['nav_label'])}"><ul>{lis}
-<li class="nav-more"><details><summary aria-label="More">•••</summary><ul>{more}</ul></details></li>
+<li class="nav-more"><details><summary aria-label="{E(more_label)}">•••</summary><ul>{more}</ul></details></li>
 </ul><span class="head-sp"></span>
 <a class="plan-cta" href="{page_url(lang, 'map', False)}#planner">{E(plan_label)}</a></nav>
 </header>"""
@@ -1294,8 +1315,44 @@ def footer_html(lang):
 </div></div></footer>"""
 
 
-def shell(lang, current, head, body, depth, tail=""):
+# ტელეფონის ქვედა პანელი: (დაჯავშნა, WhatsApp, ზარი, WhatsApp-ის პირველი სიტყვები).
+ACT_BAR = {
+    "en": ("Book", "WhatsApp", "Call", "Hello! I'd like to rent a car from rentup.ge."),
+    "ka": ("დაჯავშნა", "WhatsApp", "დარეკვა", "გამარჯობა! მინდა მანქანის დაქირავება rentup.ge-დან."),
+    "ru": ("Забронировать", "WhatsApp", "Позвонить", "Здравствуйте! Хочу арендовать автомобиль на rentup.ge."),
+    "he": ("הזמנה", "WhatsApp", "חיוג", "שלום! אני רוצה לשכור רכב דרך rentup.ge."),
+    "ar": ("احجز", "واتساب", "اتصل", "مرحبًا! أود استئجار سيارة من rentup.ge."),
+    "fa": ("رزرو", "واتساپ", "تماس", "سلام! می‌خواهم از rentup.ge خودرو اجاره کنم."),
+}
+
+
+def act_bar_html(lang, dialog, car=None, attrs=""):
+    """დაჯავშნა · WhatsApp · ზარი, ეკრანის ქვედა კიდეზე (მხოლოდ ტელეფონზე, CSS).
+
+    „დაჯავშნა" ყოველთვის ბმულია ავტოპარკზე; სადაც დიალოგი არსებობს, booking.js
+    შეხებას იჭერს და მას ხსნის. თუ სკრიპტი ვერ ჩაიტვირთა, ბმული მაინც მუშაობს.
+    `car` — (slug, სახელი): მანქანის გვერდზე დიალოგი ამ მანქანით იხსნება."""
+    book, whatsapp, call, greeting = ACT_BAR[lang]
+    opens = " data-booking-open" if dialog else ""
+    if dialog and car:
+        opens += f' data-car="{E(car[0])}" data-car-name="{E(car[1])}"'
+    icon = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{}</svg>').format
+    calendar = icon('<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/>')
+    bubble = icon('<path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5Z"/>')
+    phone = icon('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 '
+                 '2.1 4.1 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 '
+                 '6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/>')
+    return (f'<nav class="act-bar" data-act-bar{attrs} aria-label="{E(UI[lang]["nav"]["contact"])}">'
+            f'<a class="btn" href="{page_url(lang, "fleet", False)}"{opens}>{calendar}<span>{E(book)}</span></a>'
+            f'<a class="btn wa" href="{wa_link(lang, greeting)}" rel="noopener">{bubble}<span>{E(whatsapp)}</span></a>'
+            f'<a class="btn ghost" href="tel:{E(SITE["phone_e164"])}">{phone}<span>{E(call)}</span></a></nav>')
+
+
+def shell(lang, current, head, body, depth, tail="", bar=True, car=None):
+    """`bar=False` — გვერდი თავად ხელსაწყოა (რუკა) და ქვედა კიდე მას სჭირდება."""
     u = UI[lang]
+    bar = bar and current not in ("planner", "account")
     fs = LANG_FONT_STACK.get(lang, "")
     ds = LANG_DISPLAY_STACK.get(lang, "")
     # ორივე ტოკენი ერთად ცხადდება: მარტო `--font`-ის გადაფარვა სათაურებს
@@ -1357,10 +1414,11 @@ def shell(lang, current, head, body, depth, tail=""):
                  if _needs_catalogue else "")
               + (f'\n<script defer src="{ASSET["assistant"]}"></script>' if cfg.get("ai") else ""))
     inquiry = inquiry_widget(lang, current) if current in ("index", "fleet", "map", "planner", "contact") else ""
+    act_bar = act_bar_html(lang, bool(inquiry), car) + "\n" if bar else ""
     return (f'<!DOCTYPE html>\n<html lang="{lang}" dir="{LANG_DIR[lang]}">\n<head>\n{head}\n{analytics_html()}\n'
-            f'{style}</head>\n<body class="page-{E(current)}">\n'
+            f'{style}</head>\n<body class="page-{E(current)}{" has-actbar" if bar else ""}">\n'
             f'<a class="skip" href="#main">{E(u["ui"]["skip"])}</a>\n'
-            f'{header_html(lang, current)}\n{body}\n{inquiry}{footer_html(lang)}\n{tail}{fb}\n</body>\n</html>\n')
+            f'{header_html(lang, current, language_targets(head, current))}\n{body}\n{inquiry}{footer_html(lang)}\n{tail}{fb}\n{act_bar}</body>\n</html>\n')
 
 
 def inquiry_widget(lang, context=""):
@@ -1593,7 +1651,7 @@ def render_static_page(lang, page):
                if SITE.get("email") else "")
             +
             f'<div><dt class="k">{E(contact_tx[4])}</dt><dd class="v">{E(addr["street"])}, {E(addr["city"])}{(" " + E(str(SITE["address_zip"]))) if str(SITE.get("address_zip") or "").strip() else ""}</dd></div>'
-            f'<div><dt class="k">{E(contact_tx[5])}</dt><dd class="v">{E(SITE["opens"])}–{E(SITE["closes"])}</dd></div></dl>'
+            f'<div><dt class="k">{E(contact_tx[5])}</dt><dd class="v"><bdi dir="ltr">{E(SITE["opens"])}–{E(SITE["closes"])}</bdi></dd></div></dl>'
             + branches_html(lang) +
             f'<p>{E(contact_tx[6])}</p><h2>{E(uu["f_title"])}</h2>'
             # ფორმა აქ აღარ არის: სტატიკურ ჰოსტინგზე POST შეცდომის გვერდს აჩენდა.
@@ -1727,7 +1785,7 @@ def render_business_card(lang):
 </article></div></main>'''
     depth = 1 if lang == ROOT_LANG else 2
     page = (f'<!DOCTYPE html>\n<html lang="{lang}" dir="{LANG_DIR[lang]}"><head>\n{head}\n{analytics_html()}\n</head>'
-            f'<body class="page-card card-standalone">{body}</body></html>')
+            f'<body class="page-card card-standalone has-actbar">{body}{act_bar_html(lang, False)}</body></html>')
     # Keep the generated card fully previewable as a local file as well as on the deployed site.
     # Root-relative assets resolve against the drive root under file://, so card assets use a
     # directory-relative prefix here.
@@ -1822,7 +1880,8 @@ def render_car(lang, slug, c):
     crumbs = crumbs_html(lang, [(u["nav"]["index"], page_url(lang, "index", False)),
                                 (u["nav"]["fleet"], page_url(lang, "fleet", False)),
                                 (L["name"], None)])
-    return shell(lang, "fleet", head, crumbs + f'<main id="main">{body}</main>', depth)
+    return shell(lang, "fleet", head, crumbs + f'<main id="main">{body}</main>', depth,
+                 car=(slug, L["name"]))
 
 
 def fmt_date(d, lang):
@@ -2556,7 +2615,7 @@ def render_map_page(lang):
                      depth, {"@context": "https://schema.org", "@graph": graph}, leaflet=True)
     crumbs = crumbs_html(lang, [(u["nav"]["index"], page_url(lang, "index", False)),
                                 (u["nav"]["map"], None)])
-    return shell(lang, "map", head, crumbs + f'<main id="main">{body}</main>', depth, js)
+    return shell(lang, "map", head, crumbs + f'<main id="main">{body}</main>', depth, js, bar=False)
 
 
 def _render_map_page_legacy_redirect(lang):
@@ -3810,18 +3869,42 @@ def llms_full_txt():
 
 
 def render_404():
-    lang = "ka"
-    u = UI[lang]
-    links = "".join(f'<li><a href="{page_url(lang, p, False)}">{E(u["nav"][p])}</a></li>'
-                    for p in PAGE_ORDER)
-    return (f'<!DOCTYPE html><html lang="ka"><head><meta charset="utf-8">'
+    """GitHub Pages ყველა მისამართზე ამ ერთ ფაილს აბრუნებს.
+
+    ექვსივე ენის ტექსტი შიგნითაა, ჩანს ინგლისური; პატარა სკრიპტი ენას
+    მისამართის პირველი ნაწილიდან იღებს. უსკრიპტოდაც ექვსივე მთავარი ბმულია."""
+    def only(l):
+        return f' data-l="{l}" lang="{l}" dir="{LANG_DIR[l]}"{"" if l == "en" else " hidden"}'
+
+    order = ["en"] + [l for l in LANGS if l != "en"]
+    blocks = "".join(
+        f'<div class="e404"{only(l)}><h1>{E(UI[l]["ui"]["e404_title"])}</h1>'
+        f'<p class="lead">{E(UI[l]["ui"]["e404_text"])}</p><ul>'
+        + "".join(f'<li><a class="btn{"" if p == "fleet" else " ghost"}" href="{page_url(l, p, False)}">'
+                  f'{E(UI[l]["nav"][p])}</a></li>' for p in ("index", "fleet", "contact"))
+        + '</ul></div>' for l in order)
+    homes = "".join(f'<a href="{lang_root(l)}" hreflang="{l}" lang="{l}">{E(LANG_LABEL[l])}</a>'
+                    for l in order)
+    bars = "".join(act_bar_html(l, False, attrs=only(l)) for l in order)
+    langs = "|".join(l for l in LANGS if l != "en")
+    rtl = "|".join(l for l in LANGS if LANG_DIR[l] == "rtl")
+    script = ("(function(){var l=location.pathname.split('/')[1].toLowerCase(),i,"
+              "n=document.querySelectorAll('[data-l]'),d=document.documentElement;"
+              f"if(!/^({langs})$/.test(l))return;"
+              f"d.lang=l;d.dir=/^({rtl})$/.test(l)?'rtl':'ltr';"
+              "for(i=0;i<n.length;i++)n[i].hidden=n[i].dataset.l!==l;}());")
+    logo = E(DESIGN.get("logo_image") or "/assets/brand/rentup-wordmark.svg")
+    logos = "".join(
+        f'<a class="logo" href="{lang_root(l)}"{only(l)}>'
+        f'<img class="logo-word" src="{logo}" alt="{E(BRAND)}" width="153" height="40"></a>' for l in order)
+    return (f'<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>404 — {E(BRAND)}</title><meta name=\"robots\" content=\"noindex, follow\">"
-            f'<link rel="stylesheet" href="{ASSET["css"]}">{analytics_html()}</head><body>'
-            f'{header_html(lang, "index")}<main id="main"><section class="page-head">'
-            f'<div class="wrap"><h1>{E(u["ui"]["e404_title"])}</h1>'
-            f'<p class="lead">{E(u["ui"]["e404_text"])}</p><ul>{links}</ul>'
-            f"</div></section></main>{footer_html(lang)}</body></html>")
+            f'<link rel="stylesheet" href="{ASSET["css"]}">{analytics_html()}</head>'
+            f'<body class="page-404 has-actbar"><header class="site-head"><div class="head-top">'
+            f'{logos}</div></header><main id="main"><section class="page-head"><div class="wrap">'
+            f'{blocks}<nav class="e404-langs" aria-label="Languages">{homes}</nav>'
+            f'</div></section></main>{bars}<script>{script}</script></body></html>')
 
 
 # ══════════════════════════════════════════════════════════════ main
