@@ -23,7 +23,7 @@ const PANEL = load(['admin-common.js', 'admin-fleet.js']).FH_FLEET_ADMIN_API;
    (და manual/fresh, თუ აქვს) მთელ ცხრილზე მასთან მოწმდება. */
 const IMPLS = {
   'admin-fleet.js': PANEL,
-  /* booking.js-ის შერწყმის მერე აქ ერთი სტრიქონი ემატება. */
+  'booking.js': load(['booking.js']).FH_BOOKING,
 };
 
 const HOUR = 3600 * 1000, DAY = 24 * HOUR, PRICE = 72 * HOUR, CARD = 30 * DAY;
