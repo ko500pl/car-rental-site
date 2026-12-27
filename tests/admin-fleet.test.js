@@ -2,23 +2,16 @@
    ═══════════════════════════════════════════════════════════════════════
 
    პანელი წყვეტს, რა ჩაიწერება fleet/{slug}-ში — ანუ რას ნახავს კლიენტი
-   საიტზე. ამიტომ წმინდა ფუნქციები window.FH_FLEET_ADMIN_API-ზეა გამოტანილი
-   და აქ იმავე მნიშვნელობებით მოწმდება, რაც დიზაინშია.
+   საიტზე. მთავარი დაპირება: ველებში ის წერია, რასაც საიტი ახლა აჩვენებს, და
+   „შენახვა" ზუსტად იმას წერს, რასაც პატრონი ხედავს (ADM-01, CT-04).
 
-     1. YAML და Firestore ერთ სიაშია, YAML-ის რიგით, მერე სხვები სახელით; _probe არა
-     2. წყარო: ტელეფონი / ხელით / YAML, ძველი, დამალული
-     3. დეპოზიტი ყოველთვის იწერება (ტელეფონის dep:0 „ჩაშენებულს" ნიშნავს)
-     4. p7/p30 ცარიელი → p1; ცარიელი ადგილები → deleteField
-     5. ელექტრო: range იწერება, l100 იშლება; ბენზინი — პირიქით
-     6. p1 ნული → შეცდომა, არაფერი იწერება
-     7. slug: წარმოება, არსებულის უარყოფა, ქართულის უარყოფა
-     8. უფლების გარეშე — ტექსტი FIREBASE.md-ს ასახელებს */
+   ნდობის წესის შედარება საიტის კოდთან ცალკეა: fleet-trust-contract.test.js. */
 
 const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 
-const SRC = fs.readFileSync(__dirname + '/../static/admin-fleet.js', 'utf8');
+const read = (f) => fs.readFileSync(__dirname + '/../static/' + f, 'utf8');
 
 const CFG = {
   firebase: { apiKey: 'x', projectId: 'p' },
@@ -26,135 +19,394 @@ const CFG = {
     { slug: 'toyota-rav4', name: 'Toyota RAV4', cat: 'suv', p1: 145, p7: 130, p30: 109, dep: 600 },
     { slug: 'hyundai-tucson', name: 'Hyundai Tucson', cat: 'suv', p1: 130, p7: 117, p30: 98, dep: 600 },
   ],
-  cats: { economy: 'ეკონომი', suv: 'კროსოვერი / SUV', business: 'ბიზნესი', offroad: '4x4', minivan: 'მინივენი', van: 'ვენი' },
-  specs: { gear: { automatic: 'ავტომატი', manual: 'მექანიკა' }, fuel: { petrol: 'ბენზინი', electric: 'ელექტრო' }, drive: { awd: 'სრული' } },
+  cats: { economy: 'ეკონომი', suv: 'კროსოვერი / SUV' },
+  specs: { gear: { automatic: 'ავტომატი' }, fuel: { petrol: 'ბენზინი', electric: 'ელექტრო' }, drive: { awd: 'სრული' } },
   labels: {},
 };
 
 function api() {
-  const sandbox = { window: { FH_FLEET_ADMIN: CFG }, document: { getElementById: function () { return null; } }, console };
-  sandbox.globalThis = sandbox;
+  const sandbox = { window: { FH_FLEET_ADMIN: CFG }, document: { getElementById: () => null }, console, setTimeout, clearTimeout };
   vm.createContext(sandbox);
-  vm.runInContext(SRC, sandbox);
+  vm.runInContext(read('admin-common.js'), sandbox);
+  vm.runInContext(read('admin-fleet.js'), sandbox);
   return sandbox.window.FH_FLEET_ADMIN_API;
 }
 
 const NOW = Date.now();
 const iso = (msAgo) => new Date(NOW - msAgo).toISOString();
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
+const ON = { phoneLive: true }, OFF = null;
 const F = { serverTimestamp: () => ({ __ts: true }), deleteField: () => ({ __del: true }) };
-const isTs = (v) => v && v.__ts === true;
-const isDel = (v) => v && v.__del === true;
+const isTs = (v) => !!v && v.__ts === true;
+const BY = 'panel';   /* fleet ყველასთვის ღიაა — ელფოსტა იქ არ იწერება */
+
+/* რაც 2026-12-26-ს მართლა იდო Firestore-ში. */
+const TUCSON = (age, over) => Object.assign({ _slug: 'hyundai-tucson', name: 'Hyundai Tucson', p1: 100, p7: 100, p30: 100, dep: 0, units: 1, year: 2018, updatedAt: iso(age) }, over);
+const AUDI = (age, over) => Object.assign({ _slug: 'audi-q5', name: 'Audi Q5', p1: 130, p7: 130, p30: 130, dep: 0, units: 1, year: 2014, updatedAt: iso(age) }, over);
+/* ძველი ფორმის ხელით ჩანაწერი (webAt = updatedAt ზედა დონეზე). */
+const hand = (age) => ({ updatedAt: iso(age), webAt: iso(age) });
+/* ახალი: პანელის საკუთარი `web` შრე. */
+const web = (age, over) => ({ web: Object.assign({ name: 'Hyundai Tucson', cat: 'suv', p1: 120, p7: 110, p30: 90, dep: 550, retired: false, at: iso(age), by: BY }, over) });
+
+const rowsOf = (A, docs, settings) => A.mergeRows(CFG.cars, docs, settings, NOW);
+const one = (A, docs, settings, slug) => rowsOf(A, docs, settings).filter((r) => r.slug === slug)[0];
+const prices = (r) => [r.p1, r.p7, r.p30, r.dep].join('/');
 
 const tests = [];
 function test(name, fn) { tests.push([name, fn]); }
 
-test('YAML და Firestore ერთ სიაშია, YAML-ის რიგით, მერე სხვები სახელით; _probe არა', () => {
+/* ── რას აჩვენებს რიგი ─────────────────────────────────────────────── */
+
+test('სია: საიტის მანქანები თავისი რიგით, მერე უგვერდოები სახელით; „_"-იანი დოკუმენტი მანქანა არ არის', () => {
   const A = api();
-  const rows = A.mergeRows(CFG.cars, [
-    { _slug: 'audi-q5', name: 'Audi Q5', p1: 130, updatedAt: iso(HOUR), webAt: null },
-    { _slug: '_probe', updatedAt: iso(HOUR) },
-    { _slug: 'hyundai-tucson', name: 'Hyundai Tucson', p1: 100, dep: 0, updatedAt: iso(HOUR), webAt: null },
-  ], NOW);
+  const rows = rowsOf(A, [AUDI(HOUR), { _slug: '_probe', updatedAt: iso(HOUR) }, { _slug: '_settings', phoneLive: true }, TUCSON(HOUR)], OFF);
   assert.strictEqual(rows.map((r) => r.slug).join(','), 'toyota-rav4,hyundai-tucson,audi-q5');
-  const tucson = rows[1];
-  assert.strictEqual(tucson.p1, 100, 'Firestore-ის ფასი YAML-ისას ფარავს');
-  assert.strictEqual(tucson.dep, 0);
-  assert.strictEqual(tucson.hasDoc, true);
-  assert.strictEqual(tucson.inYaml, true);
-  assert.strictEqual(rows[0].p1, 145);
-  assert.strictEqual(rows[0].hasDoc, false);
+  assert.strictEqual(rows[1].inYaml, true);
   assert.strictEqual(rows[2].inYaml, false);
 });
 
-test('წყარო: ტელეფონი / ხელით / YAML, ძველი, დამალული', () => {
-  const A = api();
-  const rows = A.mergeRows(CFG.cars, [
-    { _slug: 'hyundai-tucson', p1: 100, updatedAt: iso(5 * DAY), webAt: null },
-    { _slug: 'audi-q5', name: 'Audi Q5', p1: 130, updatedAt: iso(5 * DAY), webAt: iso(5 * DAY) },
-    { _slug: 'kia-optima', name: 'Kia Optima', p1: 70, retired: true, updatedAt: iso(HOUR), webAt: iso(HOUR) },
-    { _slug: 'ford-fusion', name: 'Ford Fusion', p1: 43, updatedAt: iso(HOUR), webAt: iso(2 * HOUR) },
-  ], NOW);
-  const by = {}; rows.forEach((r) => { by[r.slug] = r; });
-  assert.strictEqual(by['toyota-rav4'].source, 'yaml');
-  assert.strictEqual(A.sourceLabel(by['toyota-rav4']), 'საიტი (YAML)');
-  assert.strictEqual(by['hyundai-tucson'].source, 'phone');
-  assert.strictEqual(by['hyundai-tucson'].stale, true);
-  assert.ok(/^ტელეფონი · \d{1,2} [ა-ჰ]{3} · ძველი$/.test(A.sourceLabel(by['hyundai-tucson'])), A.sourceLabel(by['hyundai-tucson']));
-  assert.strictEqual(by['audi-q5'].source, 'manual');
-  assert.strictEqual(by['audi-q5'].stale, false, 'ხელით ჩაწერილი არ ლპება');
-  assert.ok(/^ხელით · \d{1,2} [ა-ჰ]{3} \d{2}:\d{2}$/.test(A.sourceLabel(by['audi-q5'])), A.sourceLabel(by['audi-q5']));
-  assert.strictEqual(by['kia-optima'].retired, true);
-  assert.ok(/ · დამალული$/.test(A.sourceLabel(by['kia-optima'])));
-  assert.strictEqual(by['ford-fusion'].source, 'phone', 'webAt < updatedAt — ტელეფონმა გადაწერა');
+test('დოკუმენტის გარეშე: საიტის ფასი', () => {
+  const A = api(), r = one(A, [], OFF, 'toyota-rav4');
+  assert.strictEqual(prices(r), '145/130/109/600');
+  assert.strictEqual(r.shown, true);
+  assert.strictEqual(A.sourceLabel(r), 'საიტის ფასი');
 });
 
-test('დეპოზიტი ყოველთვის იწერება', () => {
-  const A = api();
-  const row = A.mergeRows(CFG.cars, [], NOW)[0]; // rav4, yaml, dep 600
-  const r = A.buildPayload({ p1: '145', p7: '', p30: '', dep: '', units: '', cat: 'suv', name: 'Toyota RAV4', shown: true }, row, F);
-  assert.strictEqual(r.error, '');
-  assert.strictEqual(r.fields.dep, 600, 'ცარიელი ველი = რიგის დეპოზიტი, არა deleteField და არა 0');
-  assert.strictEqual(typeof r.fields.dep, 'number');
+test('ტელეფონი, გამორთული: ველებში საიტის ფასია, ტელეფონისა — მხოლოდ ტექსტად', () => {
+  const A = api(), r = one(A, [TUCSON(HOUR)], OFF, 'hyundai-tucson');
+  assert.strictEqual(prices(r), '130/117/98/600');
+  assert.strictEqual(A.sourceLabel(r), 'ტელეფონი — საიტი არ იყენებს');
+  assert.ok(/100 \/ 100 \/ 100 ₾/.test(A.phoneNote(r)), A.phoneNote(r));
+  assert.strictEqual(A.sourceLabel(one(A, [TUCSON(HOUR)], { phoneLive: 'true' }, 'hyundai-tucson')), 'ტელეფონი — საიტი არ იყენებს', 'ტექსტი "true" ჩართვა არ არის');
 });
 
-test('p7/p30 ცარიელი → p1; ცარიელი ადგილები → deleteField; დროის ნიშნები', () => {
+test('ტელეფონი, ჩართული: 71 სთ — მისი ფასი; 73 სთ — საიტის ფასი და „ძველი"', () => {
   const A = api();
-  const row = A.mergeRows(CFG.cars, [], NOW)[0];
-  const r = A.buildPayload({ p1: '150', p7: '', p30: '', dep: '500', units: '', cat: 'suv', name: 'Toyota RAV4', shown: true,
-                             seats: '', bags: '', clear: '', engine: '', year: '', gear: '', fuel: '', drive: '', l100: '', range: '' }, row, F);
+  const a = one(A, [TUCSON(71 * HOUR, { dep: 500 })], ON, 'hyundai-tucson');
+  assert.strictEqual(prices(a), '100/100/100/500');
+  assert.strictEqual(A.sourceLabel(a), 'ტელეფონი');
+  assert.strictEqual(A.phoneNote(a), '', 'გამოყენებული ფასი მეორედ არ იწერება');
+  const b = one(A, [TUCSON(73 * HOUR)], ON, 'hyundai-tucson');
+  assert.strictEqual(prices(b), '130/117/98/600');
+  assert.strictEqual(A.sourceLabel(b), 'ტელეფონი — ძველი');
+});
+
+test('ტელეფონის 0 დეპოზიტი საიტის მანქანაზე: საიტი საწყის დეპოზიტს აჩვენებს, პანელიც', () => {
+  const A = api();
+  assert.strictEqual(prices(one(A, [TUCSON(HOUR)], ON, 'hyundai-tucson')), '100/100/100/600');
+});
+
+test('ხელით: ყოველთვის დოკუმენტი, ასაკის და გადამრთველის მიუხედავად; ტელეფონის გადაწერის მერე — აღარ', () => {
+  const A = api();
+  const m = one(A, [TUCSON(400 * DAY, Object.assign({ p1: 120, p7: 110, p30: 90, dep: 550 }, hand(400 * DAY)))], OFF, 'hyundai-tucson');
+  assert.strictEqual(prices(m), '120/110/90/550');
+  assert.strictEqual(A.sourceLabel(m), 'ხელით');
+  const over = one(A, [TUCSON(HOUR, { webAt: iso(2 * HOUR) })], OFF, 'hyundai-tucson');
+  assert.strictEqual(prices(over), '130/117/98/600');
+});
+
+test('უგვერდო მანქანა ტელეფონიდან, გამორთული: ველები ცარიელია, საიტზე არ ჩანს', () => {
+  const A = api(), r = one(A, [AUDI(HOUR)], OFF, 'audi-q5');
+  assert.strictEqual(r.shown, false);
+  const f = A.formOf(r);
+  assert.deepStrictEqual([f.p1, f.p7, f.p30, f.dep, f.name, f.year, f.shown], ['', '', '', '', '', '', false]);
+  assert.ok(/Audi Q5/.test(A.phoneNote(r)) && /130 \/ 130 \/ 130 ₾/.test(A.phoneNote(r)), A.phoneNote(r));
+  assert.strictEqual(A.titleOf(r), 'Audi Q5');
+});
+
+test('უგვერდო მანქანა ტელეფონიდან, ჩართული: 1 სთ — ფასით; 5 დღე — ბარათი ფასის გარეშე; 31 დღე — არ ჩანს', () => {
+  const A = api();
+  const a = one(A, [AUDI(HOUR)], ON, 'audi-q5');
+  assert.deepStrictEqual([a.shown, a.p1, a.name, a.year], [true, 130, 'Audi Q5', 2014]);
+  const b = one(A, [AUDI(5 * DAY)], ON, 'audi-q5');
+  assert.deepStrictEqual([b.shown, b.p1, b.name], [true, null, 'Audi Q5']);
+  const c = one(A, [AUDI(31 * DAY)], ON, 'audi-q5');
+  assert.deepStrictEqual([c.shown, c.p1, c.name], [false, null, '']);
+});
+
+test('დამალვა: ხელით — ყოველთვის; ტელეფონით — მხოლოდ ჩართულზე', () => {
+  const A = api();
+  assert.strictEqual(one(A, [TUCSON(9 * DAY, Object.assign({ retired: true }, hand(9 * DAY)))], OFF, 'hyundai-tucson').shown, false);
+  assert.strictEqual(one(A, [TUCSON(9 * DAY, { retired: true })], OFF, 'hyundai-tucson').shown, true);
+  assert.strictEqual(one(A, [TUCSON(9 * DAY, { retired: true })], ON, 'hyundai-tucson').shown, false);
+});
+
+test('სხვანაირად დაწერილი მისამართი იგივე მანქანაა, ხელით ჩაწერილი იმარჯვებს, ჩაწერა კი საიტის მისამართზე მიდის', () => {
+  const A = api();
+  const rows = rowsOf(A, [TUCSON(HOUR, { _slug: 'Hyundai_Tucson ', p1: 90 }), TUCSON(HOUR, Object.assign({ p1: 125 }, hand(HOUR)))], ON);
+  assert.strictEqual(rows.length, 2);
+  assert.strictEqual(rows[1].slug, 'hyundai-tucson');
+  assert.strictEqual(rows[1].p1, 125);
+});
+
+/* ── რიცხვები და შემოწმება ──────────────────────────────────────────── */
+
+test('parseNumber: 99,5 არის 99.5 და არა 995; გაურკვეველი — NaN', () => {
+  const A = api();
+  assert.strictEqual(A.parseNumber('99,5'), 99.5);
+  assert.strictEqual(A.parseNumber(' 99.5 '), 99.5);
+  assert.strictEqual(A.parseNumber('600,00'), 600);
+  assert.strictEqual(A.parseNumber('1 200'), 1200);
+  assert.strictEqual(A.parseNumber(''), null);
+  ['1e3', '-10', '1,200', 'abc', '1.2.3', '12 ₾x'].forEach((s) => assert.ok(Number.isNaN(A.parseNumber(s)), s));
+});
+
+const form = (A, row, over) => Object.assign(A.formOf(row), over);
+
+test('ზღვრები: ფასი 0–5000, დეპოზიტი 0–20000, სახელი, წელი', () => {
+  const A = api();
+  const rav = one(A, [], OFF, 'toyota-rav4');
+  const bad = (row, over, field) => {
+    const r = A.buildPayload(form(A, row, over), row, F);
+    assert.ok(r.error && r.web === null, JSON.stringify(over));
+    assert.strictEqual(r.field, field, JSON.stringify(over));
+  };
+  const good = (row, over) => { const r = A.buildPayload(form(A, row, over), row, F); assert.strictEqual(r.error, '', JSON.stringify(over)); return r.web; };
+  ['', '0', '0,4', '-5', '5001', '1e3', 'x'].forEach((v) => bad(rav, { p1: v }, 'p1'));
+  assert.strictEqual(good(rav, { p1: '1', p7: '1', p30: '1' }).p1, 1);
+  assert.strictEqual(good(rav, { p1: '5000' }).p1, 5000);
+  assert.strictEqual(good(rav, { p1: '99,5', p7: '90', p30: '80' }).p1, 99.5);
+  ['0', '0.4', '-10', '5001', 'x'].forEach((v) => { bad(rav, { p7: v }, 'p7'); bad(rav, { p30: v }, 'p30'); });
+  ['', '-100', '20001'].forEach((v) => bad(rav, { dep: v }, 'dep'));
+  assert.strictEqual(good(rav, { dep: '20000' }).dep, 20000);
+  /* საიტი თავის მანქანაზე 0-ს ვერ აჩვენებს (catalogue.js overlay) — ვეუბნებით და არ ვინახავთ ტყუილს. */
+  bad(rav, { dep: '0' }, 'dep');
+  const own = one(A, [AUDI(HOUR, hand(HOUR))], OFF, 'audi-q5');
+  assert.strictEqual(good(own, { dep: '0' }).dep, 0);
+  bad(own, { name: '   ' }, 'name');
+  bad(own, { year: '20175' }, 'year');
+});
+
+test('კვირის ან თვის ფასი დღიურზე მეტი — გაფრთხილება და არა აკრძალვა', () => {
+  const A = api(), rav = one(A, [], OFF, 'toyota-rav4');
+  assert.strictEqual(A.buildPayload(form(A, rav, {}), rav, F).warnings.length, 0);
+  const r = A.buildPayload(form(A, rav, { p1: '100' }), rav, F);
   assert.strictEqual(r.error, '');
-  assert.strictEqual(r.fields.p7, 150);
-  assert.strictEqual(r.fields.p30, 150);
-  assert.strictEqual(r.fields.units, 1);
-  assert.strictEqual(r.fields.retired, false);
-  assert.strictEqual(r.fields.cat, 'suv');
-  assert.strictEqual(r.fields.name, 'Toyota RAV4');
-  assert.ok(isTs(r.fields.updatedAt) && isTs(r.fields.webAt));
-  ['seats', 'bags', 'clear', 'engine', 'year', 'gear', 'fuel', 'drive', 'l100', 'range'].forEach((k) => {
-    assert.ok(isDel(r.fields[k]), k + ' უნდა იშლებოდეს');
+  assert.strictEqual(r.warnings.length, 2);
+});
+
+/* ── რა იწერება ─────────────────────────────────────────────────────── */
+
+test('ცვლილების ამოცნობა: ხელუხლებელი რიგი არ ინახება', () => {
+  const A = api();
+  const t = one(A, [TUCSON(100 * DAY)], OFF, 'hyundai-tucson');
+  assert.strictEqual(A.changedKeys(A.formOf(t), t).join(), '');
+  assert.strictEqual(A.changedKeys(form(A, t, { p1: '130,0' }), t).join(), '', 'იგივე რიცხვი სხვანაირად');
+  assert.strictEqual(A.changedKeys(form(A, t, { dep: '500' }), t).join(), 'dep');
+  assert.strictEqual(A.changedKeys(form(A, t, { shown: false }), t).join(), 'shown');
+  assert.strictEqual(A.changedKeys(form(A, t, { p1: 'abc' }), t).join(), 'p1');
+});
+
+test('ძველი ტელეფონის დოკუმენტი, შეიცვალა მხოლოდ დეპოზიტი: იწერება საიტის ფასები, მხოლოდ web-ში', () => {
+  const A = api(), t = one(A, [TUCSON(117 * DAY)], OFF, 'hyundai-tucson');
+  const p = A.buildPayload(form(A, t, { dep: '500' }), t, F).web;
+  assert.deepStrictEqual([p.p1, p.p7, p.p30, p.dep, p.retired, p.name, p.cat, p.by], [130, 117, 98, 500, false, 'Hyundai Tucson', 'suv', BY]);
+  assert.ok(isTs(p.at));
+  const args = A.saveArgs(p);
+  assert.strictEqual(JSON.stringify(Object.keys(args[0])), '["web"]', 'ზედა დონის ველს პანელი არ წერს');
+  assert.strictEqual(args[0].web, p);
+  assert.strictEqual(JSON.stringify(args[1]), '{"mergeFields":["web"]}');
+});
+
+test('web ჩანაწერი: მხოლოდ მისი ცვლილება ემატება შენახულს', () => {
+  const A = api(), t = one(A, [TUCSON(HOUR, web(DAY))], OFF, 'hyundai-tucson');
+  const p = A.buildPayload(form(A, t, { p30: '95' }), t, F).web;
+  assert.deepStrictEqual([p.p1, p.p7, p.p30, p.dep, p.retired], [120, 110, 95, 550, false]);
+});
+
+test('უგვერდო: ტელეფონის უხილავი ველი web-ში არ გადადის, ცარიელი ველი საერთოდ არ იწერება', () => {
+  const A = api(), r = one(A, [AUDI(117 * DAY, { seats: 5 })], OFF, 'audi-q5');
+  const p = A.buildPayload(form(A, r, { name: 'Audi Q5', p1: '140', dep: '0', shown: true }), r, F).web;
+  assert.strictEqual(Object.keys(p).sort().join(), 'at,by,dep,name,p1,p30,p7,retired');
+  assert.deepStrictEqual([p.name, p.p1, p.p7, p.p30, p.dep, p.retired], ['Audi Q5', 140, 140, 140, 0, false]);
+});
+
+test('ელექტრო: გარბენი იწერება, ხარჯი — არა; ბენზინი — პირიქით', () => {
+  const A = api(), r = one(A, [AUDI(HOUR, hand(HOUR))], OFF, 'audi-q5');
+  const ev = A.buildPayload(form(A, r, { fuel: 'electric', range: '400', l100: '7' }), r, F).web;
+  assert.strictEqual(ev.range, 400);
+  assert.ok(!('l100' in ev));
+  const ice = A.buildPayload(form(A, r, { fuel: 'petrol', range: '400', l100: '7,5', shown: false }), r, F).web;
+  assert.strictEqual(ice.l100, 7.5);
+  assert.ok(!('range' in ice));
+  assert.strictEqual(ice.retired, true);
+});
+
+test('შენახული გარბენი და ხარჯი არ იკარგება, თუ პატრონმა არ შეცვალა — რა საწვავიც არ უნდა იყოს', () => {
+  const A = api();
+  const car = (over) => one(A, [Object.assign({ _slug: 'audi-q5' }, web(DAY, Object.assign({ name: 'Audi Q5' }, over)))], OFF, 'audi-q5');
+  ['phev', 'hybrid', 'petrol', 'electric', undefined].forEach((fuel) => {
+    const r = car({ fuel, range: 60, l100: 5.5 });
+    const p = A.buildPayload(form(A, r, { p1: '125' }), r, F).web;
+    assert.deepStrictEqual([p.range, p.l100], [60, 5.5], String(fuel));
+    assert.ok(A.specShown('range', form(A, r, {}), r) && A.specShown('l100', form(A, r, {}), r), 'რაც ინახება, ის ჩანს კიდეც');
+  });
+  /* საწვავის შეცვლაც სხვის ველს არ შლის; თვითონ ველის გასუფთავება — შლის. */
+  let r = car({ fuel: 'petrol', l100: 7 });
+  assert.strictEqual(A.buildPayload(form(A, r, { fuel: 'electric', range: '400' }), r, F).web.l100, 7);
+  r = car({ fuel: 'phev', range: 60 });
+  assert.ok(!('range' in A.buildPayload(form(A, r, { range: '' }), r, F).web));
+  /* ახალი დატენვადი ჰიბრიდი: ორივე ველი. */
+  r = car({});
+  const p = A.buildPayload(form(A, r, { fuel: 'phev', range: '60', l100: '2' }), r, F).web;
+  assert.deepStrictEqual([p.range, p.l100], [60, 2]);
+});
+
+test('შენახული, პატრონის მიერ უცვლელი მნიშვნელობა შენახვას არ აჩერებს და არ იცვლება', () => {
+  const A = api();
+  const r = one(A, [AUDI(HOUR, { year: 0, engine: 1.998, p7: 43.333 })], ON, 'audi-q5');
+  const res = A.buildPayload(form(A, r, { p1: '125' }), r, F);
+  assert.strictEqual(res.error, '');
+  assert.deepStrictEqual([res.web.p1, res.web.p7, res.web.year, res.web.engine], [125, 43.333, 0, 1.998]);
+  assert.strictEqual(A.buildPayload(form(A, r, { year: '20175' }), r, F).field, 'year', 'შეცვლილი ისევ მოწმდება');
+});
+
+test('წაშლის კითხვა საიტს მხოლოდ მაშინ ახსენებს, როცა მანქანა იქ ჩანს', () => {
+  const A = api();
+  const ask = (docs, s) => A.deleteQuestion(one(A, docs, s, 'audi-q5'));
+  assert.ok(!/საიტიდან/.test(ask([AUDI(DAY)], OFF)) && /Audi Q5/.test(ask([AUDI(DAY)], OFF)), ask([AUDI(DAY)], OFF));
+  assert.ok(/საიტიდან/.test(ask([AUDI(DAY, web(HOUR))], OFF)));
+});
+
+test('შენახვის ტექსტი სიმართლეს ამბობს', () => {
+  const A = api();
+  const page = A.savedText(one(A, [TUCSON(HOUR, web(DAY, { retired: true }))], OFF, 'hyundai-tucson'));
+  assert.strictEqual(page, '✓ შენახულია. მანქანა აღარ ჩანს მთავარ გვერდზე და ავტოპარკში; მის საკუთარ გვერდზე წერია, რომ მიუწვდომელია, და საიტიდან მისი დაჯავშნა აღარ შეიძლება. ' +
+    'მარშრუტებისა და „მანქანის ქირაობის" გვერდებზე და მოგზაურობის დამგეგმავში მისი სახელი და ფასი ჯერ ისევ ჩანს.');
+  assert.ok(/საიტზე აღარ ჩანს/.test(A.savedText(one(A, [AUDI(HOUR, web(DAY, { retired: true }))], OFF, 'audi-q5'))));
+  assert.ok(/ახალი მონაცემები/.test(A.savedText(one(A, [TUCSON(HOUR, web(DAY))], OFF, 'hyundai-tucson'))));
+  assert.ok(/ტელეფონის აპის მონაცემებს/.test(A.savedText(one(A, [TUCSON(HOUR, web(DAY))], ON, 'hyundai-tucson'))));
+});
+
+test('ტელეფონის უმოქმედო უგვერდო მანქანა ცალკე ჯგუფშია', () => {
+  const A = api(), group = (docs, s, slug) => A.groupOf(one(A, docs, s, slug));
+  assert.strictEqual(group([TUCSON(HOUR)], OFF, 'hyundai-tucson'), 'site');
+  assert.strictEqual(group([AUDI(HOUR)], OFF, 'audi-q5'), 'idle');
+  assert.strictEqual(group([AUDI(HOUR)], ON, 'audi-q5'), 'own');
+  assert.strictEqual(group([AUDI(40 * DAY)], ON, 'audi-q5'), 'idle');
+  assert.strictEqual(group([AUDI(HOUR, web(DAY, { retired: true }))], OFF, 'audi-q5'), 'own', 'პატრონის დამალული მანქანა არ უნდა დაიკარგოს');
+});
+
+test('კონფლიქტი: web.at ან updatedAt შეიცვალა, გაჩნდა ან გაქრა', () => {
+  const A = api(), seen = TUCSON(DAY, web(DAY));
+  assert.strictEqual(A.conflict(seen, TUCSON(DAY, web(DAY))), false);
+  assert.strictEqual(A.conflict(null, null), false);
+  assert.strictEqual(A.conflict(seen, TUCSON(HOUR, web(DAY))), true, 'ტელეფონმა გამოაქვეყნა');
+  assert.strictEqual(A.conflict(seen, TUCSON(DAY, web(HOUR))), true, 'სხვა ფანჯარამ შეინახა');
+  assert.strictEqual(A.conflict(seen, TUCSON(DAY)), true);
+  assert.strictEqual(A.conflict(null, seen), true);
+  assert.strictEqual(A.conflict(seen, null), true);
+});
+
+/* ── web შრე: წესის თითო სტრიქონი ───────────────────────────────────── */
+
+test('web + გამორთული ⇒ ხელით, თუნდაც ტელეფონმა მერე გამოაქვეყნოს', () => {
+  const A = api(), r = one(A, [TUCSON(0, web(40 * DAY))], OFF, 'hyundai-tucson');
+  assert.strictEqual(prices(r), '120/110/90/550');
+  assert.strictEqual(A.sourceLabel(r), 'ხელით');
+  assert.ok(/ტელეფონში: 100 \/ 100 \/ 100 ₾/.test(A.phoneNote(r)) && !/გადაწერა/.test(A.phoneNote(r)), A.phoneNote(r));
+});
+
+test('web.retired + გამორთული ⇒ დამალული რჩება ტელეფონის retired:false-ის მერეც', () => {
+  const A = api(), r = one(A, [TUCSON(0, Object.assign({ retired: false }, web(DAY, { retired: true })))], OFF, 'hyundai-tucson');
+  assert.strictEqual(r.shown, false);
+  assert.strictEqual(prices(r), '120/110/90/550');
+});
+
+test('web + ჩართული + ტელეფონი ახალი ⇒ ტელეფონის მნიშვნელობა; ხელით შეტანილი ტექსტად ჩანს და ↩ აქვს', () => {
+  const A = api(), r = one(A, [TUCSON(HOUR, web(DAY))], ON, 'hyundai-tucson');
+  assert.strictEqual(prices(r), '100/100/100/600');
+  assert.strictEqual(A.sourceLabel(r), 'ტელეფონი');
+  assert.ok(/120 \/ 110 \/ 90 ₾/.test(A.phoneNote(r)) && /არ იყენებს/.test(A.phoneNote(r)), A.phoneNote(r));
+  assert.strictEqual(A.canReset(r), true);
+  const old = one(A, [TUCSON(73 * HOUR, web(9 * DAY))], ON, 'hyundai-tucson');
+  assert.strictEqual(prices(old), '130/117/98/600', '72 საათის წესი');
+});
+
+test('web + ჩართული + ტელეფონი ძველი ⇒ ხელით', () => {
+  const A = api(), r = one(A, [TUCSON(9 * DAY, web(DAY))], ON, 'hyundai-tucson');
+  assert.deepStrictEqual([prices(r), A.sourceLabel(r)], ['120/110/90/550', 'ხელით']);
+});
+
+test('მხოლოდ web ⇒ ხელით ორივე მდგომარეობაში, სახელიც და მახასიათებელიც', () => {
+  const A = api();
+  [OFF, ON].forEach((s) => {
+    const r = one(A, [Object.assign({ _slug: 'audi-q5' }, web(400 * DAY, { name: 'Audi Q5', seats: 5 }))], s, 'audi-q5');
+    assert.deepStrictEqual([r.shown, r.p1, r.name, r.seats, A.sourceLabel(r), A.phoneNote(r)], [true, 120, 'Audi Q5', 5, 'ხელით', '']);
   });
 });
 
-test('ელექტრო: range იწერება, l100 იშლება; ბენზინი — პირიქით', () => {
-  const A = api();
-  const row = A.mergeRows(CFG.cars, [], NOW)[0];
-  const ev = A.buildPayload({ p1: '200', fuel: 'electric', range: '400', l100: '7', cat: 'suv', name: 'X', shown: true }, row, F);
-  assert.strictEqual(ev.fields.range, 400);
-  assert.ok(isDel(ev.fields.l100));
-  const ice = A.buildPayload({ p1: '200', fuel: 'petrol', range: '400', l100: '7.5', cat: 'suv', name: 'X', shown: false }, row, F);
-  assert.strictEqual(ice.fields.l100, 7.5);
-  assert.ok(isDel(ice.fields.range));
-  assert.strictEqual(ice.fields.retired, true);
+test('web at-ის გარეშე ⇒ არ ითვლება', () => {
+  const A = api(), r = one(A, [TUCSON(HOUR, web(DAY, { at: undefined }))], OFF, 'hyundai-tucson');
+  assert.deepStrictEqual([prices(r), A.sourceLabel(r)], ['130/117/98/600', 'ტელეფონი — საიტი არ იყენებს']);
 });
 
-test('p1 ნული → შეცდომა, არაფერი იწერება', () => {
-  const A = api();
-  const row = A.mergeRows(CFG.cars, [], NOW)[0];
-  const r = A.buildPayload({ p1: '0', cat: 'suv', name: 'X', shown: true }, row, F);
-  assert.ok(r.error, 'შეცდომა უნდა იყოს');
-  assert.strictEqual(r.fields, null);
-  const u = A.buildPayload({ p1: '100', units: '0', cat: 'suv', name: 'X', shown: true }, row, F);
-  assert.ok(u.error);
+test('ძველი ფორმის ხელით ჩანაწერი ისევ ხელითაა, შენახვა კი web-ს წერს', () => {
+  const A = api(), t = one(A, [TUCSON(DAY, Object.assign({ p1: 125, p7: 115, p30: 95, dep: 500 }, hand(DAY)))], OFF, 'hyundai-tucson');
+  assert.strictEqual(A.sourceLabel(t), 'ხელით');
+  const p = A.buildPayload(form(A, t, { p1: '126' }), t, F).web;
+  assert.deepStrictEqual([p.p1, p.p7, p.p30, p.dep], [126, 115, 95, 500]);
 });
 
-test('slug: წარმოება, არსებულის უარყოფა, ქართულის უარყოფა', () => {
+test('↩ მხოლოდ ველს შლის და მხოლოდ ხელით შეტანილზეა; „წაშლა" — უგვერდოზე', () => {
+  const A = api();
+  const can = (docs, s, slug) => { const r = one(A, docs, s, slug); return [A.canReset(r), A.canDelete(r)].join(); };
+  assert.strictEqual(can([], OFF, 'hyundai-tucson'), 'false,false');
+  assert.strictEqual(can([TUCSON(DAY)], OFF, 'hyundai-tucson'), 'false,false', 'საიტი უკვე საწყისს აჩვენებს');
+  assert.strictEqual(can([TUCSON(DAY)], ON, 'hyundai-tucson'), 'false,false', 'ტელეფონის დოკუმენტს პანელი არ შლის');
+  assert.strictEqual(can([TUCSON(DAY, web(DAY))], OFF, 'hyundai-tucson'), 'true,false');
+  assert.strictEqual(can([TUCSON(DAY, hand(DAY))], OFF, 'hyundai-tucson'), 'true,false');
+  assert.strictEqual(can([AUDI(DAY, web(DAY))], OFF, 'audi-q5'), 'true,true');
+  assert.strictEqual(can([Object.assign({ _slug: 'audi-q5' }, web(DAY))], OFF, 'audi-q5'), 'false,true');
+  assert.strictEqual(JSON.stringify(A.resetFields(TUCSON(DAY, web(DAY)), F)), '{"web":{"__del":true}}');
+  /* ძველი ფორმა: ხელის ნიშანი webAt-ია — ტელეფონის ველებს აქაც არ ვეხებით. */
+  assert.strictEqual(JSON.stringify(A.resetFields(TUCSON(DAY, hand(DAY)), F)), '{"web":{"__del":true},"webAt":{"__del":true}}');
+});
+
+test('↩-ის მერე: რას აჩვენებს საიტი', () => {
+  const A = api();
+  const after = (docs, s) => A.afterReset(one(A, docs, s, 'hyundai-tucson'), s, NOW);
+  assert.strictEqual(prices(after([TUCSON(DAY, web(DAY))], OFF)), '130/117/98/600');
+  assert.strictEqual(prices(after([TUCSON(HOUR, web(DAY))], ON)), '100/100/100/600');
+  const empty = one(A, [{ _slug: 'hyundai-tucson' }], OFF, 'hyundai-tucson');
+  assert.strictEqual(A.sourceLabel(empty), 'საიტის ფასი', '↩-ის მერე დარჩენილი ცარიელი დოკუმენტი არაფერია');
+  assert.strictEqual(A.phoneNote(empty), '');
+});
+
+/* ── დანარჩენი ──────────────────────────────────────────────────────── */
+
+test('რა ჩანს ტელეფონის სიაში და რას შეცვლიდა ჩართვა', () => {
+  const A = api();
+  const list = A.phoneList(CFG.cars, [TUCSON(HOUR), AUDI(5 * DAY), AUDI(40 * DAY, { _slug: 'kia-optima', name: 'Kia Optima' }),
+    AUDI(HOUR, Object.assign({ _slug: 'ford-fusion', name: 'Ford Fusion' }, hand(HOUR)))], NOW);
+  assert.strictEqual(list.map((x) => x.name).join(), 'Hyundai Tucson,Audi Q5,Kia Optima', 'ხელით ჩაწერილი ტელეფონისა აღარ არის');
+  const mine = A.phoneList(CFG.cars, [TUCSON(HOUR, web(DAY))], NOW)[0];
+  assert.deepStrictEqual([mine.p1, mine.changes], [100, true], 'ჩართვა ხელით შეტანილს ტელეფონისას ანაცვლებს');
+  const kept = A.phoneList(CFG.cars, [TUCSON(DAY, web(HOUR))], NOW)[0];
+  assert.strictEqual(kept.changes, false);
+  assert.ok(/ხელით/.test(kept.effect), kept.effect);
+  assert.strictEqual(list[0].p1, 100);
+  assert.ok(/ამ ფასით/.test(list[0].effect), list[0].effect);
+  assert.ok(/ფასის გარეშე/.test(list[1].effect), list[1].effect);
+  assert.ok(/არ გამოჩნდება/.test(list[2].effect), list[2].effect);
+});
+
+test('ახალი მანქანის მისამართი: იგივე ფორმა, რასაც ტელეფონის აპი იღებს', () => {
   const A = api();
   assert.strictEqual(A.slugify('Mercedes-Benz ML350'), 'mercedes-benz-ml350');
   assert.strictEqual(A.slugify('  Kia  EV6 '), 'kia-ev6');
-  const existing = new Set(['toyota-rav4']);
-  assert.strictEqual(A.slugError('toyota-rav4', existing), 'მისამართი უკვე არსებობს');
+  assert.strictEqual(A.slugify('Škoda Octavia'), 'skoda-octavia');
+  const existing = ['toyota-rav4'];
   assert.strictEqual(A.slugError('kia-ev6', existing), '');
-  assert.ok(A.slugError('კია', existing));
-  assert.ok(A.slugError('_probe', existing));
-  assert.ok(A.slugError('a'.repeat(81), existing));
+  ['toyota-rav4', 'კია', '_probe', 'a'.repeat(81), '5', 'x5', 'vw', '123', ''].forEach((s) => assert.ok(A.slugError(s, existing), s));
 });
 
-test('უფლების გარეშე — ტექსტი FIREBASE.md-ს ასახელებს', () => {
+test('შეცდომები ქართულად და ტექნიკური ტექსტის გარეშე', () => {
   const A = api();
-  assert.strictEqual(A.errorText({ code: 'permission-denied' }), 'ამ ანგარიშს წერის უფლება არ აქვს — იხ. FIREBASE.md, adminUids');
-  assert.strictEqual(A.errorText({ code: 'unavailable' }), 'ქსელი არ არის — სცადეთ თავიდან');
-  assert.strictEqual(A.errorText({ message: 'boom' }), 'boom');
+  assert.strictEqual(A.errorText({ code: 'permission-denied' }), 'ამ ანგარიშს ადმინისტრატორის უფლება არ აქვს.');
+  assert.ok(/არ ვიცით, შეინახა თუ არა ცვლილება/.test(A.errorText({ code: 'timeout' })));
+  const odd = A.errorText({ code: 'aborted', message: 'Transaction aborted' });
+  assert.ok(/[ა-ჰ]/.test(odd) && !/Transaction/.test(odd), odd);
 });
 
 (function () {

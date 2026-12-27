@@ -150,6 +150,12 @@ td:first-child{{font-weight:600;color:var(--ink)}}
 /* Car cards */
 .cars{{display:grid;grid-template-columns:repeat(auto-fit,minmax(288px,1fr));gap:20px;margin:8px 0 26px}}
 .car{{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface);display:flex;flex-direction:column}}
+/* `hidden` ატრიბუტი ყოველთვის იმარჯვებს: ზემოთა display:flex მას ფარავდა და
+   პანელიდან დამალული მანქანა საიტზე ღილაკიანად რჩებოდა. */
+[hidden]{{display:none!important}}
+/* დამალული მანქანის საკუთარი გვერდი (catalogue.js closeCarPage) */
+.car-gone{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 18px;margin:0 0 20px;padding:10px 18px;border:1px solid var(--line);border-inline-start:4px solid var(--accent);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-weight:600}}
+.car-gone a{{display:inline-flex;align-items:center;min-height:44px}}
 .car .ph{{aspect-ratio:16/10;background:var(--bg-3);display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:13px}}
 .car .ph img{{width:100%;height:100%;object-fit:cover}}
 .car .car-plate{{margin:0;border:0;border-radius:0;border-bottom:1px solid var(--line)}}

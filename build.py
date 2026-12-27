@@ -6441,8 +6441,7 @@ def fleet_admin_cfg():
                 for k in codes if k in values}
 
     return {
-        "firebase": {k: AUTH.get(k, "") for k in ("apiKey", "authDomain", "projectId",
-                                                  "storageBucket", "messagingSenderId", "appId")},
+        "firebase": admin_firebase_cfg(),
         "cars": [{
             "slug": slug,
             "name": c["en"]["name"],   # Latin, as the phone names models
@@ -6462,47 +6461,86 @@ def fleet_admin_cfg():
             "year": label("years", "წელი"),
             "seats": label("seats", "ადგილი"),
             "bags": label("luggage", "ჩემოდანი"),
-            "clear": label("clearance", "კლირენსი (მმ)"),
-            "engine": label("engine", "ძრავი (ლ)"),
+            # Units spelled out: the public labels rely on the unit in the value.
+            "clear": "კლირენსი, მმ",
+            "engine": "ძრავი, ლიტრი",
             "gear": label("transmission", "გადაცემათა კოლოფი"),
-            "fuel": "საწვავი",
+            "fuel": "საწვავის ტიპი",
             "drive": label("drive", "წამყვანი"),
-            "l100": label("fuel_100km", "ხარჯი ლ/100 კმ"),
-            "range": label("range", "გარბენი დატენვაზე (კმ)"),
-            "units": "ერთეული",
+            "l100": "ხარჯი, ლ / 100 კმ",
+            "range": "გარბენი ერთი დატენვით, კმ",
         },
     }
 
 
+# მობილურზე თითო მანქანა ბარათია წარწერიანი ველებით; 760 px-იდან იგივე
+# ბარათი ერთ ხაზად იშლება. ცალკე ცხრილი არ არის: ადრე ტელეფონზე ღილაკამდე
+# 800 px-ს გვერდულად ასრიალებდი და მანქანის სახელი ეკრანიდან ქრებოდა (ADM-04).
+ADMIN_FLEET_CSS = """
+#fleet-admin .btn.sm{min-height:44px}
+.admin-note+p{margin-top:12px}
+#fleet-admin ul{margin:0;padding-inline-start:20px;display:grid;gap:6px}
+#fleet-admin .admin-links a{display:inline-flex;align-items:center;min-height:44px}
+h3{font-size:17px;line-height:1.3;margin:0;color:#fff;overflow-wrap:anywhere}
+summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:#7dd3fc;font-size:14px}
+summary::before{content:"▸"}details[open]>summary::before{content:"▾"}summary::-webkit-details-marker{display:none}
+summary:focus-visible,.fa-toggle:focus-visible,.fa-car:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
+.fa-panel{border:1px solid #26384a;border-radius:14px;background:#0d1824;padding:14px;margin:12px 0;display:grid;gap:10px}
+.fa-switch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.fa-toggle{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid #3d5a75;background:transparent;color:#e2edf5;font:inherit;font-weight:650;cursor:pointer}
+.fa-toggle i{width:44px;height:26px;border-radius:999px;background:#3d5a75;position:relative;flex:none}
+.fa-toggle i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.fa-toggle[aria-checked=true]{border-color:#15803d}.fa-toggle[aria-checked=true] i{background:#16a34a}.fa-toggle[aria-checked=true] i::after{left:21px}
+.fa-toggle:disabled{opacity:.45;cursor:default}
+.fa-modes{font-size:14px;color:#a9bccd}.fa-modes .now{color:#edf6fc}
+#fleet-admin .fa-list{list-style:none;padding:0;gap:0;font-size:14px}
+.fa-list li{display:flex;flex-wrap:wrap;gap:0 10px;padding:8px 0;border-top:1px solid #16263a}.fa-list span{color:#c3d2df}.fa-list small{flex-basis:100%;font-size:13px;color:#a9bccd}
+.fa-now{font-size:14px;color:#edf6fc}.fa-gone{margin:10px 0;outline:0}.fa-idle{margin:10px 0}
+#fleet-admin .admin-tools .btn{padding:8px 10px;font-size:13.5px}
+.fa-help{margin:6px 0;font-size:14px;color:#c3d2df}
+.fa-group{margin:22px 0 6px}
+.fa-car{border:1px solid #26384a;border-radius:14px;background:#0d1824;padding:14px;margin:10px 0;display:grid;gap:10px;outline:0}
+.fa-body{display:grid;gap:10px;min-width:0}
+.fa-car.off{border-style:dashed}.fa-car.dirty{border-color:#f59e0b;border-style:solid}.fa-car.busy{opacity:.6}
+.fa-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.fa-chip{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:650;background:#1b2b3c;color:#c3d2df}
+.fa-chip.src-manual{background:#1e3a5f;color:#bfdbfe}.fa-chip.src-phone{background:#0e7f96;color:#fff}.fa-chip.src-phone-old,.fa-chip.src-phone-off,.fa-chip.src-new{background:#3b2f0c;color:#fcd34d}
+.fa-chip.yes{background:#14532d;color:#bbf7d0}.fa-chip.no{background:#3f1d1d;color:#fecaca}
+.fa-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.fa-specs{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end;padding-top:4px}.fa-specs [data-f=name],.fa-specs [data-f=cat]{grid-column:1/-1}
+.fa-fields .fa-check{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;color:#edf6fc;cursor:pointer}
+.fa-car label,.fa-car input,.fa-car select{min-width:0}
+.fa-car input[type=text]:disabled,.fa-car select:disabled{opacity:.7}
+[aria-invalid=true]{border-color:#ef4444}
+.fa-phone{font-size:13px;color:#a9bccd}
+.fa-actions{display:flex;gap:10px;flex-wrap:wrap}.fa-save{min-width:128px}
+.fa-msg{font-size:14px;color:#86efac}.fa-msg.error{color:#fecaca}.fa-msg:empty{display:none}
+@media(min-width:760px){
+.fa-car{grid-template-columns:minmax(180px,1fr) 2.6fr;column-gap:18px;align-items:start}
+.fa-fields{grid-template-columns:repeat(4,1fr) auto}.fa-fields .fa-check{grid-column:auto;font-size:14px;white-space:nowrap}
+.fa-specs{grid-template-columns:repeat(4,1fr)}.fa-specs [data-f=name],.fa-specs [data-f=cat]{grid-column:span 2}
+}
+"""
+
+
 def render_fleet_admin():
-    """`admin/fleet.html` — prices, deposit, specs and show/hide, edited by hand
+    """`admin/fleet.html` — prices, deposit and show/hide, edited by hand
     straight into Firestore `fleet/{slug}` (what the phone writes and the site
-    reads). No deploy: the site picks the change up on the next page load.
-    The phone's next publish overwrites a manual edit (owner's decision,
-    2026-12-23); `static/admin-fleet.js` says so on screen."""
+    reads). No deploy: the site picks the change up within minutes.
+
+    The inputs hold what the public site shows, by the same trust rule as
+    `static/catalogue.js` (`tests/fleet-trust-contract.test.js` compares the
+    two). A manual edit lives in the document's `web` map, which the phone
+    never writes; it stops counting only when `phoneLive` is on and the phone
+    publishes that car later."""
     cfg = fleet_admin_cfg()
     return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>ავტოპარკი — ფასები და ჩვენება — RentUp</title>
-<link rel="stylesheet" href="{ASSET["css"]}"><style>
-body{{background:#07101a;color:#edf6fc}}#fleet-admin{{width:min(1240px,96%);margin:30px auto}}#fleet-admin h1{{color:#edf6fc;font-size:26px;margin:0}}
-.admin-head{{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}}.admin-head p{{color:#9db0c2;margin:4px 0 0}}
-.admin-warn{{margin:16px 0;padding:12px 16px;border:1px solid #8a6d1f;background:#1f1a0b;border-radius:12px;color:#f3d98b;font-size:14px;line-height:1.5}}
-.admin-tools{{display:flex;gap:10px;margin:14px 0;flex-wrap:wrap}}
-.admin-login{{max-width:420px;margin:40px auto;display:grid;gap:12px}}.admin-login input{{padding:10px 12px;border-radius:10px;border:1px solid #26384a;background:#0d1826;color:#edf6fc}}
-.admin-note{{padding:20px;border:1px solid #26384a;border-radius:12px}}.admin-note.error{{border-color:#ef4444;color:#fca5a5}}
-.fleet-wrap{{overflow-x:auto}}table.fleet{{width:100%;border-collapse:collapse;font-size:14px;min-width:960px}}
-table.fleet th,table.fleet td{{padding:8px 6px;border-bottom:1px solid #1d2d3d;text-align:left;vertical-align:middle;white-space:nowrap}}
-table.fleet th{{color:#9db0c2;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}}
-table.fleet input,table.fleet select{{width:84px;padding:6px 8px;border-radius:8px;border:1px solid #26384a;background:#0d1826;color:#edf6fc}}
-table.fleet input.wide{{width:200px}}table.fleet select.cat{{width:130px}}table.fleet input[type=checkbox]{{width:auto}}
-table.fleet tr.specs td{{background:#0a1522;white-space:normal}}.specgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 14px;padding:4px 0}}
-.specgrid label{{display:grid;gap:3px;font-size:12px;color:#9db0c2}}.specgrid input,.specgrid select{{width:100%}}
-.src,.slugline{{color:#9db0c2;font-size:12px}}.src.manual{{color:#86efac}}.src.stale{{color:#fbbf24}}.src.hidden{{color:#fca5a5}}
-.rowerr{{color:#fca5a5;font-size:12px;white-space:normal;max-width:260px}}.btn.sm{{padding:6px 10px;font-size:13px}}.btn.danger{{border-color:#7f1d1d;color:#fca5a5}}
-button.expand{{background:none;border:0;color:#9db0c2;cursor:pointer;font-size:16px;padding:0 6px}}
-.newcar{{margin:18px 0;padding:14px;border:1px dashed #26384a;border-radius:12px;display:grid;gap:10px;max-width:520px}}.newcar input{{padding:8px 10px;border-radius:8px;border:1px solid #26384a;background:#0d1826;color:#edf6fc}}
-</style></head><body>
-<main id="fleet-admin"></main><script>window.FH_FLEET_ADMIN={J(cfg)};</script><script type="module" src="{ASSET.get("admin_fleet", "/assets/admin-fleet.js")}"></script></body></html>'''
+<meta name="robots" content="noindex,nofollow"><title>ფასები და ავტოპარკი — RentUp</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>{ADMIN_BASE_CSS}{ADMIN_FLEET_CSS}</style></head><body>
+<main id="fleet-admin"><p class="admin-loading">იტვირთება…</p></main><script>window.FH_FLEET_ADMIN={J(cfg)};</script>
+<script type="module" src="{ASSET.get("admin_common", "/assets/admin-common.js")}"></script>
+<script type="module" src="{ASSET.get("admin_fleet", "/assets/admin-fleet.js")}"></script></body></html>'''
 
 
 def write_service_worker(out):

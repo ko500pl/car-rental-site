@@ -18,7 +18,15 @@
     10. `retired` დოკუმენტი ბარათს აღარ ხატავს (და `retired: false` — ხატავს)
     11. 72 საათზე ძველი, მაგრამ 30 დღეში მყოფი დოკუმენტი ბარათად ჩანს და
         FH_CFG.cars-ში არ ჩაჯდება (ბარათის და ფასის ფანჯრები განსხვავებულია)
-    12. 30 დღეზე ძველი დოკუმენტი არც ბარათად ჩანს და არც FH_CFG.cars-ში */
+    12. 30 დღეზე ძველი დოკუმენტი არც ბარათად ჩანს და არც FH_CFG.cars-ში
+    20. ნდობის წესი: ტელეფონის დოკუმენტი მხოლოდ `_settings.phoneLive === true`-ზე
+        მოქმედებს, ხელით ჩაწერილი — ყოველთვის
+    21. slug-ის დაწერილობა (სივრცე, ქვედა ტირე, რეგისტრი) დუბლიკატს არ ქმნის
+    22. სია ტაბში 5 წუთში ერთხელ იკითხება, და მხოლოდ მაშინ, როცა ბარათი ახლოსაა
+    23. ცოცხალი ბარათი სტატიკურის ადგილსაკავებლით და სტატიკურების მერე დგას
+    24. პანელის `web` შრე: ტელეფონის გამოქვეყნება მას ვერ აუქმებს, სანამ
+        phoneLive გამორთულია
+    25. დამალული მანქანის საკუთარი გვერდი: დაჯავშნა აღარ არის, წერია რატომ */
 
 const assert = require('assert');
 const fs = require('fs');
@@ -40,7 +48,10 @@ class El {
   }
   getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; }
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'data-price') this.dataset.price = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; if (k === 'data-car') delete this.dataset.car; }
+  remove() { this.removed = true; }
   insertAdjacentHTML(_where, html) { this.html += html; }
+  querySelector(sel) { return sel === '.car-plate' ? this.plate || null : null; }
   closest(sel) {
     const key = sel.replace(/[[\]]/g, '');
     let node = this;
@@ -52,23 +63,61 @@ class El {
   }
 }
 
-function makeDoc(grids, staticCars, priceSlots) {
+/* მანქანის საკუთარი გვერდი: სათაური, დაჯავშნის ორი ღილაკი <main>-ში (ერთი
+   .cta ბლოკში), ქვედა ზოლის ბმული <main>-ს გარეთ, და სხვა მანქანის ღილაკი. */
+function makeCarPage(slug, lang) {
+  const at = (attrs, parent) => { const e = new El(attrs); e.parent = parent || null; return e; };
+  const main = at({ main: '' }), cta = at({ '.cta': '' }, main), open = { 'data-booking-open': '', 'data-car': slug, 'data-car-name': 'X' };
+  return {
+    lang, main, cta,
+    view: at({ 'data-analytics-car-view': '', 'data-car': slug }, main),
+    detail: at({ '.cardetail': '' }, main),
+    hero: at(Object.assign({}, open), cta), price: at(Object.assign({}, open), main),
+    other: at(Object.assign({}, open, { 'data-car': 'bmw-5-series' }), main),
+    bar: at(Object.assign({ href: '/' + lang + '/fleet/' }, open)),
+    crumbs: [Object.assign(at({ href: '/' + lang + '/' }), { textContent: 'Home' }), Object.assign(at({ href: '/' + lang + '/fleet/' }), { textContent: 'NAV <b>' })],
+  };
+}
+
+function makeDoc(grids, staticCars, priceSlots, page) {
   const all = [];
   const sections = {};
+  // გვერდის განყოფილებების რიგი, როგორც build.py წერს: შემკრები პირველია.
+  const main = {
+    order: [],
+    insertBefore(node, before) {
+      this.order = this.order.filter((n) => n !== node);
+      const at = before ? this.order.indexOf(before) : this.order.length;
+      this.order.splice(at, 0, node);
+    },
+  };
+  function sectionOf(grid, attrs) {
+    const section = new El(Object.assign({ section: '' }, attrs));
+    section.parentNode = main;
+    Object.defineProperty(section, 'nextSibling', {
+      get() { return main.order[main.order.indexOf(section) + 1] || null; },
+    });
+    grid.parent = section;
+    return section;
+  }
   Object.keys(grids).forEach(function (cat) {
     const grid = new El({ 'data-live-catalogue': cat });
     grids[cat] = grid;
     if (cat === '*') {
-      const section = new El({ 'data-live-other': '' });
+      const section = sectionOf(grid, { 'data-live-other': '' });
       section.hidden = true;
-      grid.parent = section;
       sections['*'] = section;
+      main.order.unshift(section);
+    } else {
+      sections[cat] = sectionOf(grid);
+      main.order.push(sections[cat]);
+      grid.plate = { outerHTML: '<div class="car-plate" role="presentation"><svg></svg><b>' + cat + '</b></div>' };
     }
     all.push(grid);
   });
   const statics = (staticCars || []).map(function (slug) {
     return new El({ 'data-car': slug });
-  });
+  }).concat(page ? [page.view, page.hero, page.price, page.other, page.bar] : []);
   // The price nodes build.py marks on a static card / car page:
   // `data-price-of="<slug>" data-price-key="p1|p7|p30|dep|tiers"`.
   const priceNodes = (priceSlots || []).map(function (slot) {
@@ -79,10 +128,14 @@ function makeDoc(grids, staticCars, priceSlots) {
   });
   return {
     doc: {
-      querySelector() { return null; },
+      documentElement: { lang: page ? page.lang : 'ka' },
+      querySelector(sel) { return page && sel === '[data-analytics-car-view]' ? page.view : page && sel === '.cardetail' ? page.detail : null; },
       querySelectorAll(sel) {
         if (sel === '[data-live-catalogue]') return all;
         if (sel === '[data-car]') return statics;
+        if (sel === '[data-booking-open]') return page ? [page.hero, page.price, page.other, page.bar] : [];
+        if (sel === '.crumbs a') return page ? page.crumbs : [];
+        if (sel === '[data-car], [data-live-catalogue]') return statics.concat(all);
         if (sel === '[data-price-of]') return priceNodes;
         let m = sel.match(/^\[data-price-of="([^"]+)"\]$/);
         if (m) return priceNodes.filter(function (e) { return e.attrs['data-price-of'] === m[1]; });
@@ -93,6 +146,7 @@ function makeDoc(grids, staticCars, priceSlots) {
       dispatchEvent() { return true; },
     },
     sections,
+    main,
   };
 }
 
@@ -105,6 +159,8 @@ function fsDocOf(slug, fields) {
                                    : { doubleValue: v };
     } else if (typeof v === 'boolean') {
       out[k] = { booleanValue: v };
+    } else if (v && typeof v === 'object') {
+      out[k] = { mapValue: { fields: fsDocOf('', v).fields } };
     } else {
       out[k] = { stringValue: String(v) };
     }
@@ -128,22 +184,32 @@ const CAT = {
 };
 
 /// Runs the script against `documents` and returns the grids it filled.
+///
+/// `opts.settings` — `fleet/_settings`-ის ველები; `null` = დოკუმენტი არ
+/// არსებობს. ნაგულისხმევად ტელეფონის კავშირი ჩართულია: 1–19 ტესტები
+/// სწორედ ტელეფონის დოკუმენტების ქცევას აღწერს ჩართულ მდგომარეობაში.
 function run(documents, opts) {
   opts = opts || {};
+  const settings = opts.settings === undefined ? { phoneLive: true } : opts.settings;
+  documents = documents.concat(settings ? [fsDocOf('_settings', settings)] : []);
   const grids = {};
   (opts.categories || ['economy', 'suv', 'business', '*']).forEach(function (c) {
     grids[c] = null;
   });
-  const built = makeDoc(grids, opts.staticCars, opts.priceSlots);
-  const cfg = { projectId: 'p', cars: {} };
+  const built = makeDoc(grids, opts.staticCars, opts.priceSlots, opts.page);
+  const cfg = { projectId: 'p', cars: Object.assign({}, opts.cars) };
 
-  let fetched = null;
+  let fetched = null, fetches = 0;
+  const win = { FH_CAT: opts.noCat ? undefined : CAT, FH_CFG: cfg };
+  if (opts.storage) Object.defineProperty(win, 'sessionStorage', { get: opts.storage });
+  if (opts.observer) win.IntersectionObserver = opts.observer;
   const sandbox = {
-    window: { FH_CAT: opts.noCat ? undefined : CAT, FH_CFG: cfg },
+    window: win,
     document: built.doc,
     CustomEvent: function (name, init) { this.type = name; this.detail = (init || {}).detail; },
     fetch: function (url) {
       fetched = url;
+      fetches += 1;
       return Promise.resolve({
         ok: opts.httpFail ? false : true,
         json: function () { return Promise.resolve({ documents: documents }); },
@@ -161,6 +227,8 @@ function run(documents, opts) {
     setImmediate(function () {
       setImmediate(function () {
         resolve({ grids: grids, cfg: cfg, sections: built.sections, url: fetched,
+                  main: built.main, api: win.FH_CATALOGUE_API,
+                  fetches: function () { return fetches; },
                   statics: built.doc.querySelectorAll('[data-car]'),
                   prices: built.doc.querySelectorAll('[data-price-of]') });
       });
@@ -496,6 +564,328 @@ test('დამალული YAML მანქანა: სტატიკუ
   assert.strictEqual(r.statics[0].hidden, true);
   assert.strictEqual(r.cfg.cars['hyundai-tucson'], undefined);
   assert.strictEqual(slot(r, 'p1').innerHTML, '130 ₾ · ≈ $50 <small>/ დღე</small>');
+});
+
+/* ── 20: ნდობის წესი, თითო სტრიქონი ცალკე ─────────────────────────────── */
+const HOUR = 3600 * 1000;
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
+const PRICE_MS = 72 * HOUR, CARD_MS = 30 * 24 * HOUR;
+const ON = { phoneLive: true };
+const phone = (ms, more) => Object.assign({ name: 'Audi Q5', p1: 250, cat: 'suv', updatedAt: ago(ms) }, more);
+const hand = (ms, more) => Object.assign(phone(ms), { webAt: ago(ms) }, more);
+const tucson = { staticCars: ['hyundai-tucson'], priceSlots: slots('hyundai-tucson') };
+const BUILT_P1 = '130 ₾ · ≈ $50 <small>/ დღე</small>';
+
+test('fresh/manual ექსპორტია და DOM-ის გარეშეც იტვირთება', async () => {
+  const r = await run([], { noCat: true });
+  assert.strictEqual(typeof r.api.fresh, 'function');
+  assert.strictEqual(typeof r.api.manual, 'function');
+});
+
+test('წესი: ხელით ჩაწერილი ყოველთვის მოქმედებს', async () => {
+  const { fresh, manual } = (await run([])).api;
+  const old = hand(400 * 24 * HOUR);
+  assert.strictEqual(manual(old), true);
+  [ON, { phoneLive: false }, null, undefined].forEach((s) => {
+    assert.strictEqual(fresh(old, PRICE_MS, s), true, JSON.stringify(s));
+  });
+  assert.strictEqual(manual(phone(0)), false, 'webAt არ არის');
+  assert.strictEqual(manual(phone(0, { webAt: ago(HOUR) })), false, 'ტელეფონმა გადაწერა');
+  assert.strictEqual(manual(hand(0, { webAt: 'გუშინ' })), false, 'webAt თარიღი არ არის');
+  assert.strictEqual(manual({ webAt: ago(0) }), false, 'updatedAt არ არის');
+  const r = await run([fsDocOf('audi-q5', old)], { settings: null });
+  assert.ok(r.grids.suv.html.includes('250 ₾'));
+});
+
+test('წესი: ტელეფონი + ჩართული + 71 სთ ⇒ ფასი', async () => {
+  const r = await run([fsDocOf('audi-q5', phone(71 * HOUR))]);
+  assert.strictEqual(r.api.fresh(phone(71 * HOUR), PRICE_MS, ON), true);
+  assert.ok(r.grids.suv.html.includes('250 ₾'));
+  assert.strictEqual(r.cfg.cars['audi-q5'].p1, 250);
+});
+
+test('წესი: ტელეფონი + ჩართული + 73 სთ ⇒ ბარათი უფასოდ', async () => {
+  const r = await run([fsDocOf('audi-q5', phone(73 * HOUR))]);
+  assert.strictEqual(r.api.fresh(phone(73 * HOUR), PRICE_MS, ON), false);
+  assert.strictEqual(r.api.fresh(phone(73 * HOUR), CARD_MS, ON), true);
+  assert.ok(r.grids.suv.html.includes('Audi Q5') && !r.grids.suv.html.includes('₾'));
+  assert.strictEqual(r.cfg.cars['audi-q5'], undefined);
+});
+
+test('წესი: ტელეფონი + ჩართული + 31 დღე ⇒ არაფერი', async () => {
+  const r = await run([fsDocOf('audi-q5', phone(31 * 24 * HOUR))]);
+  assert.strictEqual(r.api.fresh(phone(31 * 24 * HOUR), CARD_MS, ON), false);
+  assert.strictEqual(r.grids.suv.html, '');
+});
+
+async function phoneIgnored(settings) {
+  const r = await run([
+    fsDocOf('audi-q5', phone(0)),
+    fsDocOf('jaguar-xf', { name: 'Jaguar XF', p1: 300, updatedAt: ago(0) }),
+    fsDocOf('hyundai-tucson', { name: 'Hyundai Tucson', p1: 100, updatedAt: ago(0) }),
+  ], Object.assign({ settings: settings }, tucson));
+  assert.strictEqual(r.api.fresh(phone(0), PRICE_MS, settings), false);
+  assert.strictEqual(r.api.fresh(phone(0), CARD_MS, settings), false);
+  assert.strictEqual(r.grids.suv.html, '', 'ბარათი არ ჩნდება');
+  assert.strictEqual(r.grids['*'].html, '');
+  assert.strictEqual(r.sections['*'].hidden, true);
+  assert.strictEqual(slot(r, 'p1').innerHTML, BUILT_P1, 'ფასი ჩაშენებულია');
+  assert.strictEqual(Object.keys(r.cfg.cars).length, 0, 'ფორმასაც არაფერი ეძლევა');
+}
+
+test('წესი: ტელეფონი + გამორთული ⇒ არაფერი იცვლება', () => phoneIgnored({ phoneLive: false }));
+test('წესი: `_settings` არ არსებობს ⇒ გამორთული', () => phoneIgnored(null));
+test('წესი: `_settings` ველის გარეშე ⇒ გამორთული', () => phoneIgnored({ note: 'x' }));
+test('წესი: phoneLive: "true" (ტექსტი) ⇒ გამორთული', () => phoneIgnored({ phoneLive: 'true' }));
+
+test('წესი: დამალული ხელით ⇒ იმალება, თუნდაც ტელეფონი გამორთული იყოს', async () => {
+  const r = await run([fsDocOf('hyundai-tucson', hand(90 * 24 * HOUR, { retired: true }))],
+    Object.assign({ settings: null }, tucson));
+  assert.strictEqual(r.api.fresh(hand(0, { retired: true }), PRICE_MS, null), false);
+  assert.strictEqual(r.statics[0].hidden, true);
+});
+
+test('წესი: დამალული ტელეფონით + გამორთული ⇒ არ იმალება; ჩართული ⇒ იმალება', async () => {
+  const docs = [fsDocOf('hyundai-tucson', phone(0, { retired: true }))];
+  const off = await run(docs, Object.assign({ settings: null }, tucson));
+  assert.strictEqual(off.statics[0].hidden, false);
+  const on = await run(docs, tucson);
+  assert.strictEqual(on.statics[0].hidden, true);
+});
+
+test('_settings მანქანად არასოდეს იქცევა', async () => {
+  const r = await run([], { settings: { phoneLive: true, name: 'S', p1: 5, updatedAt: ago(0), webAt: ago(0) } });
+  assert.strictEqual(r.grids['*'].html, '');
+});
+
+/* ── 21: slug-ის დაწერილობა ───────────────────────────────────────────── */
+
+test('"Toyota_Corolla " და toyota-corolla ერთი მანქანაა', async () => {
+  const r = await run([fsDocOf('Toyota_Corolla ', { name: 'toyota corolla', p1: 70, updatedAt: ago(0) })],
+    { staticCars: ['toyota-corolla'], priceSlots: slots('toyota-corolla') });
+  assert.strictEqual(slot(r, 'p1').innerHTML, '70 ₾ · ≈ $30 <small>/ დღე</small>');
+  assert.strictEqual(r.cfg.cars['toyota-corolla'].p1, 70, 'ფორმა საიტის slug-ით ითვლის');
+  assert.strictEqual(r.grids['*'].html, '', 'მეორე ბარათი არ ჩნდება');
+});
+
+test('"toyota corola" სხვა მანქანაა — გამოცნობა არ ხდება', async () => {
+  const r = await run([fsDocOf('toyota corola', { name: 'toyota corola', p1: 70, updatedAt: ago(0) })],
+    { staticCars: ['toyota-corolla'], priceSlots: slots('toyota-corolla') });
+  assert.strictEqual(slot(r, 'p1').innerHTML, BUILT_P1);
+  assert.ok(r.grids['*'].html.includes('toyota corola'));
+});
+
+test('ერთ მანქანაზე ორი დოკუმენტი: ხელით ჩაწერილი იმარჯვებს, მერე ზუსტი slug', async () => {
+  const opts = { staticCars: ['toyota-corolla'], priceSlots: slots('toyota-corolla') };
+  const exact = (more) => fsDocOf('toyota-corolla', Object.assign({ p1: 90, updatedAt: ago(HOUR) }, more));
+  const loose = (more) => fsDocOf('Toyota Corolla', Object.assign({ p1: 70, updatedAt: ago(HOUR) }, more));
+  for (const flip of [(a) => a, (a) => a.reverse()]) {
+    let r = await run(flip([loose(), exact()]), opts);
+    assert.strictEqual(r.cfg.cars['toyota-corolla'].p1, 90);
+    r = await run(flip([loose({ webAt: ago(HOUR - 1000) }), exact()]), opts);
+    assert.strictEqual(r.cfg.cars['toyota-corolla'].p1, 70);
+  }
+});
+
+/* ── 22: Firestore ყოველ ნახვაზე არ იკითხება ──────────────────────────── */
+
+function memoryStorage() {
+  const m = {};
+  return { m: m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } };
+}
+
+test('5 წუთში მეორე გახსნა fetch-ს არ აკეთებს და იმავეს ხატავს; მერე ისევ კითხულობს', async () => {
+  const st = memoryStorage();
+  const docs = [fsDocOf('audi-q5', phone(0))];
+  const a = await run(docs, { storage: () => st });
+  assert.strictEqual(a.fetches(), 1);
+  const saved = JSON.parse(st.m['rentup.fleet.v1']);
+  assert.ok(Math.abs(Date.now() - saved.at) < 5000);
+  assert.strictEqual(saved.docs.length, 2);
+
+  const b = await run([], { storage: () => st });
+  assert.strictEqual(b.fetches(), 0, 'მეორე ნახვა Firestore-ს არ ეხება');
+  assert.ok(b.grids.suv.html.includes('Audi Q5'));
+
+  for (const at of [Date.now() - 5 * 60 * 1000 - 1, Date.now() + HOUR]) {
+    st.m['rentup.fleet.v1'] = JSON.stringify({ at: at, docs: saved.docs });
+    const c = await run(docs, { storage: () => st });
+    assert.strictEqual(c.fetches(), 1, 'ვადაგასული ან მომავლის ჩანაწერი არ ითვლება');
+  }
+});
+
+test('წარუმატებელი პასუხი არ ინახება', async () => {
+  const st = memoryStorage();
+  await run([], { storage: () => st, httpFail: true });
+  assert.strictEqual(st.m['rentup.fleet.v1'], undefined);
+});
+
+test('sessionStorage, რომელიც ისვრის, კითხვას არ აჩერებს', async () => {
+  const boom = () => { throw new Error('SecurityError'); };
+  const broken = [boom, () => ({ getItem: boom, setItem: boom }),
+                  () => ({ getItem: () => '{გატეხილი', setItem: boom })];
+  for (const storage of broken) {
+    const r = await run([fsDocOf('audi-q5', phone(0))], { storage: storage });
+    assert.strictEqual(r.fetches(), 1);
+    assert.ok(r.grids.suv.html.includes('Audi Q5'));
+  }
+});
+
+test('სანამ ბარათი ახლოს არ არის, Firestore არ იკითხება', async () => {
+  let io = null;
+  function Observer(cb, o) { io = this; this.cb = cb; this.o = o; this.seen = []; }
+  Observer.prototype.observe = function (el) { this.seen.push(el); };
+  Observer.prototype.disconnect = function () { this.off = true; };
+  const r = await run([fsDocOf('hyundai-tucson', { p1: 100, updatedAt: ago(0) })],
+    Object.assign({ observer: Observer, categories: [] }, tucson));
+  assert.strictEqual(r.fetches(), 0);
+  assert.strictEqual(io.o.rootMargin, '600px 0px');
+  assert.ok(io.seen.length > 0);
+  const settle = () => new Promise((ok) => setImmediate(() => setImmediate(ok)));
+  io.cb([{ isIntersecting: false }]);
+  await settle();
+  assert.strictEqual(r.fetches(), 0);
+  io.cb([{ isIntersecting: false }, { isIntersecting: true }]);
+  io.cb([{ isIntersecting: true }]);
+  await settle();
+  assert.strictEqual(r.fetches(), 1, 'ერთხელ და მხოლოდ ერთხელ');
+  assert.strictEqual(io.off, true);
+  assert.strictEqual(slot(r, 'p1').innerHTML, '100 ₾ · ≈ $40 <small>/ დღე</small>');
+});
+
+/* ── 23: ცოცხალი ბარათი სტატიკურს ჰგავს და მის მერე დგას ───────────────── */
+
+test('ადგილსაკავებელი სტატიკურისაა: კატეგორიის ბარათი იმავე ფირფიტას იღებს', async () => {
+  const r = await run([
+    fsDocOf('audi-q5', phone(0)),
+    fsDocOf('jaguar-xf', { name: 'Jaguar XF', p1: 300, updatedAt: ago(0) }),
+  ]);
+  assert.ok(r.grids.suv.html.includes('<b>suv</b>'), 'კატეგორიის ფირფიტა');
+  assert.ok(r.grids['*'].html.includes('<div class="car-plate" role="presentation"><svg'));
+  assert.ok(!r.grids['*'].html.includes('<b>'), 'უცნობ კატეგორიას სახელი არ ეგონება');
+  assert.ok(!r.grids.suv.html.includes('ph-none') && !r.grids['*'].html.includes('ph-none'));
+});
+
+test('„სხვა ავტომობილები" სტატიკური განყოფილებების მერე გადადის', async () => {
+  const r = await run([fsDocOf('jaguar-xf', { name: 'Jaguar XF', p1: 300, updatedAt: ago(0) })]);
+  const at = (k) => r.main.order.indexOf(r.sections[k]);
+  ['economy', 'suv', 'business'].forEach((k) => assert.ok(at(k) < at('*'), k));
+});
+
+/* ── 24: `web` შრე — პანელის ჩანაწერი, რომელსაც ტელეფონი ვერ ეხება ─────── */
+const DAY = 24 * HOUR;
+/* ტელეფონმა webAgo-ზე ადრე ან გვიან გამოაქვეყნა 100 ₾; პანელში 120 ₾ წერია. */
+const both = (phoneAgo, webAgo, web, top) => fsDocOf('hyundai-tucson', Object.assign({ name: 'X', p1: 100, retired: false, updatedAt: ago(phoneAgo) }, top,
+  { web: Object.assign({ name: 'Hyundai Tucson', p1: 120, p7: 110, p30: 90, dep: 550, retired: false, at: ago(webAgo), by: 'a@b.c' }, web) }));
+const off = (more) => Object.assign({ settings: null }, tucson, more);
+
+test('web + გამორთული ⇒ ხელით ჩაწერილი, თუნდაც ტელეფონმა მერე გამოაქვეყნოს', async () => {
+  const r = await run([both(0, 40 * DAY)], off());
+  assert.ok(slot(r, 'p1').innerHTML.startsWith('120 ₾'), slot(r, 'p1').innerHTML);
+  assert.deepStrictEqual(Object.assign({}, r.cfg.cars['hyundai-tucson']), { p1: 120, p7: 110, p30: 90, dep: 550 });
+});
+
+test('web + ჩართული + ტელეფონი ახალი ⇒ ტელეფონის ფასი 72 სთ, მერე ჩაშენებული', async () => {
+  let r = await run([both(HOUR, 2 * HOUR)], tucson);
+  assert.ok(slot(r, 'p1').innerHTML.startsWith('100 ₾'));
+  r = await run([both(73 * HOUR, 90 * HOUR)], tucson);
+  assert.strictEqual(slot(r, 'p1').innerHTML, BUILT_P1);
+});
+
+test('web + ჩართული + ტელეფონი ძველი ⇒ ხელით ჩაწერილი', async () => {
+  const r = await run([both(50 * DAY, 40 * DAY)], tucson);
+  assert.ok(slot(r, 'p1').innerHTML.startsWith('120 ₾'));
+});
+
+test('მხოლოდ web (პანელში შექმნილი მანქანა) ⇒ ბარათი ორივე მდგომარეობაში', async () => {
+  const doc = fsDocOf('audi-q5', { web: { name: 'Audi Q5', cat: 'suv', p1: 140, seats: 5, at: ago(400 * DAY) } });
+  for (const settings of [null, ON]) {
+    const r = await run([doc], { settings });
+    assert.ok(r.grids.suv.html.includes('140 ₾') && r.grids.suv.html.includes('5 ადგილი'));
+    assert.strictEqual(r.cfg.cars['audi-q5'].p1, 140);
+  }
+});
+
+test('web.retired + გამორთული ⇒ დამალული რჩება ტელეფონის გამოქვეყნების მერეც; ჩართული ⇒ ტელეფონი აბრუნებს', async () => {
+  const doc = both(0, DAY, { retired: true });
+  assert.strictEqual((await run([doc], off())).statics[0].hidden, true);
+  assert.strictEqual((await run([doc], tucson)).statics[0].hidden, false);
+});
+
+test('web, რომელსაც at არ აქვს ან გატეხილია ⇒ თითქოს არ არსებობდეს', async () => {
+  for (const at of ['', 'გუშინ']) {
+    const r = await run([both(0, 0, { at })], off());
+    assert.strictEqual(slot(r, 'p1').innerHTML, BUILT_P1);
+  }
+});
+
+test('web-ის ფორმაში ტელეფონის ველი არ ერევა', async () => {
+  const doc = fsDocOf('audi-q5', { name: 'phone name', year: 2014, p1: 1, updatedAt: ago(0), web: { name: 'Audi Q5', cat: 'suv', p1: 140, at: ago(DAY) } });
+  const r = await run([doc], { settings: null });
+  assert.ok(r.grids.suv.html.includes('Audi Q5') && !r.grids.suv.html.includes('2014'));
+});
+
+test('ქეშირებულ სიაშიც web მოქმედებს', async () => {
+  const st = memoryStorage();
+  await run([both(0, DAY)], off({ storage: () => st }));
+  const r = await run([], off({ storage: () => st }));
+  assert.strictEqual(r.fetches(), 0);
+  assert.ok(slot(r, 'p1').innerHTML.startsWith('120 ₾'));
+});
+
+/* ── 25: დამალული მანქანის საკუთარი გვერდი ────────────────────────────── */
+const GONE = {
+  en: 'This car is currently unavailable.', ka: 'ეს მანქანა ამჟამად მიუწვდომელია.', ru: 'Этот автомобиль сейчас недоступен.',
+  he: 'הרכב הזה אינו זמין כרגע.', ar: 'هذه السيارة غير متاحة حاليًا.', fa: 'این خودرو در حال حاضر در دسترس نیست.',
+};
+const CARS = () => ({ 'hyundai-tucson': { p1: 130 }, 'bmw-5-series': { p1: 310 } });
+async function carPage(lang, docs, settings) {
+  const page = makeCarPage('hyundai-tucson', lang);
+  const r = await run(docs, { page, settings, categories: [], priceSlots: slots('hyundai-tucson'), cars: CARS() });
+  return Object.assign(r, { page });
+}
+const hiddenDoc = both(0, DAY, { retired: true });
+
+test('დამალული მანქანის გვერდი: დაჯავშნის ღილაკები ქრება, ექვსივე ენაზე წერია რატომ, მანქანების ბმულით', async () => {
+  for (const lang of Object.keys(GONE)) {
+    const { page } = await carPage(lang, [hiddenDoc], null);
+    assert.ok(page.price.removed && page.cta.removed, 'ღილაკი, ან ბლოკი, რომელშიც ის დგას');
+    assert.ok(!page.other.removed && 'data-booking-open' in page.other.attrs, 'სხვა მანქანის ღილაკი რჩება');
+    assert.strictEqual((page.detail.html.match(/class="car-gone"/g) || []).length, 1);
+    assert.ok(page.detail.html.includes(GONE[lang]), lang);
+    assert.ok(page.detail.html.includes('<a href="/' + lang + '/fleet/">NAV &lt;b&gt;</a>'), page.detail.html);
+  }
+});
+
+test('დამალული მანქანის გვერდი: ქვედა ზოლი ჩვეულებრივი ბმული ხდება, FH_CFG.cars მას აღარ გვთავაზობს', async () => {
+  const { page, cfg } = await carPage('ka', [hiddenDoc], null);
+  assert.ok(!page.bar.removed);
+  assert.deepStrictEqual(Object.keys(page.bar.attrs), ['href']);
+  assert.deepStrictEqual(Object.keys(cfg.cars), ['bmw-5-series']);
+});
+
+function untouched(r) {
+  assert.ok(![r.page.hero, r.page.price, r.page.cta].some((e) => e.removed));
+  assert.strictEqual(r.page.detail.html, '');
+  assert.ok('data-booking-open' in r.page.bar.attrs && r.page.bar.attrs['data-car'] === 'hyundai-tucson');
+  assert.ok(r.cfg.cars['hyundai-tucson']);
+}
+test('მანქანის გვერდი უცვლელია, როცა მანქანა დამალული არ არის', async () => {
+  untouched(await carPage('ka', [], null));
+  untouched(await carPage('ka', [both(0, DAY)], null));
+  untouched(await carPage('ka', [both(0, DAY, { retired: true })], ON));   /* ტელეფონმა მერე დააბრუნა */
+});
+test('მანქანის გვერდი უცვლელია: ტელეფონით მოხსნილი, phoneLive გამორთული', async () => {
+  untouched(await carPage('ka', [fsDocOf('hyundai-tucson', phone(0, { retired: true }))], null));
+});
+test('ტელეფონით მოხსნილი, phoneLive ჩართული ⇒ გვერდიც მიუწვდომელს ამბობს', async () => {
+  const { page } = await carPage('ka', [fsDocOf('hyundai-tucson', phone(0, { retired: true }))], ON);
+  assert.ok(page.detail.html.includes(GONE.ka));
+});
+
+test('დამალული მანქანა FH_CFG.cars-იდან იმ გვერდზეც ქრება, სადაც მისი ბარათი არ არის', async () => {
+  const r = await run([both(0, DAY, { retired: true })], { settings: null, staticCars: ['bmw-5-series'], categories: [], priceSlots: slots('bmw-5-series'), cars: CARS() });
+  assert.deepStrictEqual(Object.keys(r.cfg.cars), ['bmw-5-series']);
 });
 
 (async function () {
