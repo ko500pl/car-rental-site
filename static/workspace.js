@@ -109,6 +109,22 @@
     ret: 'back', stay: null, carOverride: '',
     tab: 'map'
   };
+  /* კლიენტმა თარიღები უკვე აირჩია (ჯავშნის დიალოგი იმავე ჩანაწერს კითხულობს) —
+     იქიდან ვიწყებთ. ცარიელი დასასრული ერთდღიან ტურს ნიშნავს. */
+  try {
+    var sv = JSON.parse(localStorage.getItem('fh-rental-dates') || '{}');
+    var realDate = function (v) {
+      var t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v) : NaN;
+      return !isNaN(t) && iso(t) === v;
+    };
+    var svEnd = sv.end || sv.start, now = new Date();
+    var today = iso(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
+    if (realDate(sv.start) && realDate(svEnd) && sv.start >= today && svEnd >= sv.start) {
+      st.start = sv.start; st.end = svEnd;
+      st.days = Math.min(30, Math.round((new Date(svEnd) - new Date(sv.start)) / 864e5) + 1);
+      while (st.dayHours.length < st.days) st.dayHours.push(8);
+    }
+  } catch (e) {}
   try { var v0 = JSON.parse(localStorage.getItem('do-visited') || '{}'); if (v0 && typeof v0 === 'object') st.visited = v0; } catch (e) {}
   var mh = location.hash.match(/#trip=([^&]+)/);
   if (mh) {
@@ -195,6 +211,27 @@
     });
     cand.sort(function (a, b) { return a.price - b.price; });
     return cand[0] || D.fleet[0];
+  }
+
+  /* რა თარიღებს გადავცემთ ჯავშნის დიალოგს. ერთდღიან ტურს დასასრული არ აქვს —
+     დიალოგი თავად სვამს მომდევნო დღეს. */
+  function rentalDates() { return { start: st.start, end: st.end > st.start ? st.end : '' }; }
+  /* ქირა ზუსტად ისე, როგორც დიალოგში (booking.js → quoteFor): დღე = ღამე,
+     მინიმუმ 1; ზოლები 7+/30+; პიკური თვის დანამატი მხოლოდ პიკურ ღამეებზე.
+     ამ წესის შეცვლა ორივე ადგილას უნდა მოხდეს — თორემ ბარათი და დიალოგი
+     ერთსა და იმავე ტურზე სხვადასხვა ფასს აჩვენებს. */
+  function rental(car) {
+    var cfg = window.FH_CFG || {}, c = (cfg.cars || {})[car.s] || { p1: car.price, p7: car.price7 };
+    var d = rentalDates(), t = Date.parse(d.start);
+    var days = Math.max(1, Math.round((Date.parse(d.end) - t) / 864e5) || 1);
+    var p1 = Number(c.p1) || 0, p7 = Number(c.p7) || p1, p30 = Number(c.p30) || p7;
+    var rate = days >= 30 ? p30 : (days >= 7 ? p7 : p1);
+    var s = cfg.season || {}, peak = 0;
+    for (var i = 0; i < days; i++) {
+      if ((s.peakMonths || []).indexOf(new Date(t + i * 864e5).getUTCMonth() + 1) >= 0) peak++;
+    }
+    var extra = Math.round(rate * peak * (Number(s.peakPercent) || 0) / 100);
+    return { days: days, rate: rate, extra: extra, total: Math.round(rate * days) + extra };
   }
 
   /* ── map ──────────────────────────────────────────────────────────── */
@@ -779,10 +816,13 @@
       }
       if (!car) return;
       if (bkBtn) bkBtn.hidden = false;
-      var total = car.price * Math.max(1, st.days);
-      var usd = car.priceUsd ? ' · ≈ $' + (car.priceUsd * Math.max(1, st.days)) : '';
+      var q = rental(car);
+      var usd = car.priceUsd && car.price ? ' · ≈ $' + Math.round(car.priceUsd * q.total / car.price) : '';
       box.querySelector('.dow-car-n').textContent = car.n;
-      box.querySelector('.dow-car-p').textContent = car.price + ' ₾ / ' + T.day1 + ' · ' + T.sum + ' ' + total + ' ₾' + usd;
+      box.querySelector('.dow-car-p').textContent =
+        /* სეზონში „დღიური ფასი × დღე" ჯამს არ უდრის — მაშინ დღიურს არ ვწერთ. */
+        (q.extra ? '' : q.rate + ' ₾ / ' + T.day1 + ' · ') +
+        q.days + ' ' + (q.days === 1 ? T.day1 : T.day) + ' · ' + T.sum + ' ' + q.total + ' ₾' + usd;
       box.querySelector('.dow-car-s').textContent = car.seats + ' ' + T.seat + ' · ' + car.cat_n + (car.fuel ? ' · ' + car.fuel + ' ' + T.per100 : '');
       box.querySelector('.dow-car-r').textContent = (mountainRoute() ? T.need4 : T.noNeed4) +
         (st.transport === 'driver' ? ' · ' + tName : '');
@@ -850,7 +890,7 @@
     if (mcta) {
       var showM = mob && st.selected.length > 0 && car;
       mcta.hidden = !showM;
-      if (showM) $('dowmctatxt').textContent = car.n + ' · ' + (car.price * Math.max(1, st.days)) + ' ₾';
+      if (showM) $('dowmctatxt').textContent = car.n + ' · ' + rental(car).total + ' ₾';
     }
 
     drawMarkers();
@@ -1213,82 +1253,46 @@
     renderTours();
   };
 
-  /* ── booking modal ────────────────────────────────────────────────── */
+  /* ── მანქანის დაჯავშნა ─────────────────────────────────────────────── */
   function tripSummary() {
     return st.start + ' – ' + st.end + ' · ' + st.days + ' ' + T.day + ' · ' + st.people + ' ' + T.person + ' · ' + st.selected.length + ' ' + T.stop;
+  }
+  /* მარშრუტი ერთ სტრიქონად — ჯავშნის შენიშვნაც და WhatsApp-ის ტექსტიც ესაა. */
+  function tripNotes() {
+    var tSel = $('dowtransport');
+    var tName = tSel.options[tSel.selectedIndex] ? tSel.options[tSel.selectedIndex].text : '';
+    /* ბმული გაჩერებებამდეა: დიალოგი ტექსტს 1500 სიმბოლოზე ჭრის და ბოლოში
+       მდგარი ბმული გრძელ მარშრუტზე გატყდებოდა. */
+    return tripSummary() + ' · ' + tName + ' · ' + shareUrl() + ' · ' +
+      st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ');
   }
   function waHref(car) {
     var num = String((window.FH_CFG || {}).whatsapp || '').replace(/\D/g, '');
     if (!num) return '';
-    var text = 'RentUp: ' + (car ? car.n : '') + ' · ' + tripSummary() + ' · ' +
-      st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ') + ' · ' + shareUrl();
-    return 'https://wa.me/' + num + '?text=' + encodeURIComponent(text);
+    return 'https://wa.me/' + num + '?text=' + encodeURIComponent('RentUp: ' + (car ? car.n + ' · ' : '') + tripNotes());
   }
-  function openBooking() {
-    $('dowbooking').hidden = false;
-    $('dowbdone').hidden = true;
-    $('dowbform').hidden = false;
-    $('dowbinvalid').hidden = true;
-    $('dowberr').hidden = true;
-    var car = suggestCar();
-    $('dowbcar').textContent = car ? car.n : '';
-    $('dowbsum').textContent = tripSummary();
-    var total = car ? car.price * Math.max(1, st.days) : 0;
-    var usd = car && car.priceUsd ? ' · ≈ $' + (car.priceUsd * Math.max(1, st.days)) : '';
-    $('dowbprice').textContent = car ? car.price + ' ₾ × ' + st.days + ' ' + T.day + ' = ' + total + ' ₾' + usd : '';
-    try {
-      $('dowbname').value = $('dowbname').value || localStorage.getItem('do-bk-name') || '';
-      $('dowbphone').value = $('dowbphone').value || localStorage.getItem('do-bk-phone') || '';
-    } catch (e) {}
-    var wa = waHref(car);
-    ['dowbwa', 'dowbwa2'].forEach(function (id) {
-      var a = $(id);
-      if (a) { a.hidden = !wa; if (wa) a.href = wa; }
-    });
-  }
+  /* მოთხოვნა საიტის ჩვეულებრივ დიალოგს გადაეცემა — ის Firestore-ში წერს.
+     თუ დიალოგი არ არის, ბმული WhatsApp-ზე მიდის. Href მხოლოდ მაშინ იცვლება:
+     თორემ ანალიტიკა დიალოგის ყოველ გახსნას WhatsApp-ის შეხებად ჩათვლიდა. */
   root.addEventListener('click', function (e) {
     var b = e.target.closest('[data-dow-book]');
-    if (b) openBooking();
-  });
-  $('dowbclose').onclick = function () { $('dowbooking').hidden = true; };
-  $('dowbback').onclick = function () { $('dowbooking').hidden = true; };
-  $('dowbsend').onclick = function () {
-    var btn = $('dowbsend');
-    var name = $('dowbname').value.trim(), phone = $('dowbphone').value.trim();
-    $('dowbname').classList.toggle('bad', !name);
-    $('dowbphone').classList.toggle('bad', !phone);
-    if (!name || !phone) { $('dowbinvalid').hidden = false; return; }
-    $('dowbinvalid').hidden = true;
-    $('dowberr').hidden = true;
-    try {
-      localStorage.setItem('do-bk-name', name);
-      localStorage.setItem('do-bk-phone', phone);
-    } catch (e) {}
+    if (!b) return;
     var car = suggestCar();
-    var tSel = $('dowtransport');
-    var tName = tSel.options[tSel.selectedIndex] ? tSel.options[tSel.selectedIndex].text : '';
-    var body = new URLSearchParams({
-      'form-name': 'contact', name: name, email: '',
-      dates: st.start + ' – ' + st.end,
-      message: 'Trip Workspace: ' + (car ? car.n : '') + ' · ' + phone + ' · ' + st.people + ' ppl · ' + tName + ' · ' +
-        st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ') + ' · ' + shareUrl()
-    }).toString();
-    var origin = /netlify\.app$/.test(location.hostname) ? '' : 'https://subtle-naiad-c2db5d.netlify.app';
-    btn.disabled = true;
-    var old = btn.textContent;
-    btn.textContent = T.sending;
-    fetch(origin + '/', { method: 'POST', mode: origin ? 'no-cors' : 'same-origin',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
-      .then(function () {
-        $('dowbform').hidden = true;
-        $('dowbdone').hidden = false;
-        $('dowbsum2').textContent = (car ? car.n + ' · ' : '') + tripSummary();
-      })
-      .catch(function () { $('dowberr').hidden = false; })
-      .then(function () { btn.disabled = false; btn.textContent = old; });
-  };
+    /* დიალოგი თარიღებს აქედან იღებს (booking.js → sourceDates). */
+    try {
+      localStorage.setItem('fh-rental-dates', JSON.stringify(rentalDates()));
+    } catch (err) {}
+    if (window.FH_BOOKING && window.FH_BOOKING.open({ car: car ? car.s : '', notes: tripNotes() })) {
+      e.preventDefault();
+      return;
+    }
+    var wa = waHref(car);
+    if (wa) { b.href = wa; b.target = '_blank'; b.rel = 'noopener'; }
+  });
 
   render();
+  /* booking.js-მა ცოცხალი ფასი მიიღო — ბარათიც იმავე ციფრს აჩვენებს. */
+  document.addEventListener('fh:live-availability', function () { render(); });
   /* #tour=slug — load a standard tour directly into this workspace. */
   var mtour = location.hash.match(/#tour=([^&]+)/);
   if (mtour) {

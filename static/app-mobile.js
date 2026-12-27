@@ -58,7 +58,6 @@
     selected: [], visited: {}, placeQuery: '', minRating: 0, visitedFilter: '', fitsOnly: false,
     tourId: '', toursOpen: false, tourQuery: '', tourCar: '',
     detail: null, weather: true, routeLoading: false, routeError: false,
-    bookingOpen: false, bookingDone: false, bkInvalid: false,
     joined: {}, tripMsg: '', savedCount: 0, toast: ''
   };
   try {
@@ -128,6 +127,17 @@
     });
     cand.sort(function (a, b) { return a.price - b.price; });
     return cand[0] || D.fleet[0];
+  }
+  /* ქირა საიტის ჯავშნის წესით (booking.js → quoteFor): დღე = ღამე, მინიმუმ 1;
+     პიკური თვის დანამატი მხოლოდ პიკურ ღამეებზე. */
+  function rental(car) {
+    var t = Date.parse(st.start), days = Math.max(1, Math.round((Date.parse(st.end) - t) / 864e5) || 1);
+    var rate = days >= 7 ? (car.price7 || car.price) : car.price;
+    var s = (window.FH_CFG || {}).season || {}, peak = 0;
+    for (var i = 0; i < days; i++) {
+      if ((s.peakMonths || []).indexOf(new Date(t + i * 864e5).getUTCMonth() + 1) >= 0) peak++;
+    }
+    return { days: days, total: Math.round(rate * days) + Math.round(rate * peak * (Number(s.peakPercent) || 0) / 100) };
   }
   /* გადახვევა — რამდენად აგრძელებს ადგილი უკვე აგებულ გზას */
   function detour(p) {
@@ -510,9 +520,9 @@
     var car = suggestCar();
     show('doacar', !!car);
     if (car) {
-      var days = Math.max(1, st.days);
+      var q = rental(car);
       $('doacarname').textContent = car.n;
-      $('doacarprice').textContent = (days >= 7 ? car.price7 : car.price) * days + ' ₾';
+      $('doacarprice').textContent = q.days + ' ' + T.day + ' · ' + q.total + ' ₾';
       $('doacarspecs').textContent = car.cat_n + ' · ' + car.seats + ' ' + T.seats + ' · ' + car.cl + ' mm' + (car.fuel ? ' · ' + car.fuel + ' l/100' : '');
       $('doacartiers').textContent = car.price + ' ₾/' + T.day + ' · 7+: ' + car.price7 + ' ₾/' + T.day;
       $('doacarwhy').textContent = mountainRoute() ? T.carWhy4 : T.carWhyStd;
@@ -651,8 +661,7 @@
       'doaacc-planned': String(st.selected.length ? 1 : 0),
       'doaacc-saved': String(st.savedCount),
       'doaacc-visited': String(Object.keys(st.visited).length),
-      'doaacc-groups': String(Object.keys(st.joined).filter(function (k) { return st.joined[k]; }).length),
-      'doaacc-cars': (function () { try { return localStorage.getItem('do-bk-sent') || '0'; } catch (e) { return '0'; } })()
+      'doaacc-groups': String(Object.keys(st.joined).filter(function (k) { return st.joined[k]; }).length)
     };
     Object.keys(vals).forEach(function (id) { var el = $(id); if (el) el.textContent = vals[id]; });
   }
@@ -806,8 +815,6 @@
     if (!p) return;
     if ($('doaprofname') && !$('doaprofname').value) $('doaprofname').value = p.name || '';
     if ($('doaprofphone') && !$('doaprofphone').value) $('doaprofphone').value = p.phone || '';
-    if ($('doabkname') && !$('doabkname').value) $('doabkname').value = p.name || '';
-    if ($('doabkphone') && !$('doabkphone').value) $('doabkphone').value = p.phone || '';
   }
   try {
     fillProfileInputs({ name: localStorage.getItem('do-bk-name') || '',
@@ -822,8 +829,6 @@
         localStorage.setItem('do-bk-name', p.name);
         localStorage.setItem('do-bk-phone', p.phone);
       } catch (e) {}
-      if ($('doabkname')) $('doabkname').value = p.name;
-      if ($('doabkphone')) $('doabkphone').value = p.phone;
       if (window.FH && window.FH.saveProfile) {
         window.FH.saveProfile(p).then(function () { flash(T.saved); }).catch(function () { flash(T.saveErr); });
       } else flash(T.saved);
@@ -833,54 +838,23 @@
     var car = suggestCar();
     return (car ? car.n + ' · ' : '') + st.start + ' – ' + st.end + ' · ' + Math.max(1, st.days) + ' ' + T.day + ' · ' + st.people + ' · ' + st.selected.length;
   }
-  $('doabook').onclick = function () {
-    st.bookingOpen = true; st.bookingDone = false; st.bkInvalid = false;
-    show('doabookingwrap', true);
-    show('doabkdone', false);
-    show('doabkform', true);
-    show('doabkinvalid', false);
-    show('doabkerr', false);
-    $('doabksum').textContent = bookingSummary();
-  };
-  $('doabkclose').onclick = function () { st.bookingOpen = false; show('doabookingwrap', false); };
-  $('doabksend').onclick = function () {
-    var btn = this;
-    var name = $('doabkname').value.trim(), phone = $('doabkphone').value.trim();
-    if (!name || !phone) { show('doabkinvalid', true); return; }
-    show('doabkinvalid', false);
-    show('doabkerr', false);
-    try {
-      localStorage.setItem('do-bk-name', name);
-      localStorage.setItem('do-bk-phone', phone);
-    } catch (e) {}
-    var car = suggestCar();
+  /* აქ ჯავშნის დიალოგი არ არის: „გაგზავნა" ჩვეულებრივი WhatsApp-ის ბმულია
+     მარშრუტის ტექსტით. არაფერი ამბობს „გაიგზავნა"-ს — ეს ჩვენ არ ვიცით. */
+  function waHref() {
+    var num = String((window.FH_CFG || {}).whatsapp || '').replace(/\D/g, '');
+    if (!num) return '';
     var tSel = $('doatransport');
     var tName = tSel.options[tSel.selectedIndex] ? tSel.options[tSel.selectedIndex].text : '';
-    var body = new URLSearchParams({
-      'form-name': 'contact', name: name, email: '',
-      dates: st.start + ' – ' + st.end,
-      message: 'Mobile App: ' + (car ? car.n : '') + ' · ' + phone + ' · ' + st.people + ' ppl · ' + tName + ' · ' +
-        st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ') + ' · ' + shareUrl()
-    }).toString();
-    var origin = /netlify\.app$/.test(location.hostname) ? '' : 'https://subtle-naiad-c2db5d.netlify.app';
-    btn.disabled = true;
-    var old = btn.textContent;
-    btn.textContent = T.sending;
-    fetch(origin + '/', { method: 'POST', mode: origin ? 'no-cors' : 'same-origin',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
-      .then(function () {
-        show('doabkform', false);
-        show('doabkdone', true);
-        $('doabksum2').textContent = bookingSummary();
-        try {
-          var n = parseInt(localStorage.getItem('do-bk-sent') || '0', 10) + 1;
-          localStorage.setItem('do-bk-sent', String(n));
-        } catch (e) {}
-        renderAccount();
-      })
-      .catch(function () { show('doabkerr', true); })
-      .then(function () { btn.disabled = false; btn.textContent = old; });
+    return 'https://wa.me/' + num + '?text=' + encodeURIComponent('RentUp: ' + bookingSummary() + ' · ' + tName + ' · ' +
+      st.selected.map(function (s) { return (BY[s] || {}).n || s; }).join(', ') + ' · ' + shareUrl());
+  }
+  $('doabook').onclick = function () {
+    show('doabookingwrap', true);
+    $('doabksum').textContent = bookingSummary();
+    var wa = waHref();
+    if (wa) $('doabksend').href = wa;
   };
+  $('doabkclose').onclick = function () { show('doabookingwrap', false); };
   $('doainstall').onclick = function () {
     if (window.FH_INSTALL_APP) {
       window.FH_INSTALL_APP().then(function (ok) { if (!ok) flash(T.installHint); });

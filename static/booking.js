@@ -703,7 +703,33 @@
     document.addEventListener('click',function(ev){var trigger=ev.target.closest('[data-booking-open]');if(trigger){ev.preventDefault();open(trigger);return;}if(ev.target===dialog||ev.target.closest('[data-booking-close]'))close();});
     document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&!dialog.hidden)close();});
     ['datefrom','dateto','expday'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('change',rememberDates);});
+    /* საჯარო გასაღები სხვა სკრიპტებისთვის (დამგეგმავი). იქცევა ისე, როგორც
+       [data-booking-open]-ზე დაჭერა; `car` მხოლოდ შეთავაზებული slug-ია.
+       კლიენტის დაწერილ შენიშვნას არ ვშლით — მხოლოდ ჩვენს ძველ ტექსტს. */
+    var autoNotes='';
+    openPublic=function(opts){
+      opts=opts||{};
+      var slug=opts.car&&((window.FH_CFG||{}).cars||{})[opts.car]?String(opts.car):'',back=document.activeElement;
+      var trigger={dataset:{car:slug,carName:slug?carNameOf(slug):''},closest:function(){return this;},
+        focus:function(){if(back&&back.focus)back.focus();}};
+      open(trigger);
+      var notes=form.querySelector('[name="notes"]'),text=String(opts.notes||'').slice(0,1500);
+      if(notes&&text&&(!notes.value.trim()||notes.value===autoNotes)){notes.value=text;autoNotes=notes.value;}
+      if(window.RentUpAnalytics&&window.RentUpAnalytics.carParams)window.RentUpAnalytics.track('booking_started',window.RentUpAnalytics.carParams(trigger));
+      return true;
+    };
   }
+  /* მანქანის სახელი slug-ით: დამგეგმავის მონაცემიდან ან გვერდის ღილაკიდან. */
+  function carNameOf(slug){
+    var fleet=(window.PLANNER_DATA||{}).fleet||[],i;
+    for(i=0;i<fleet.length;i++)if(fleet[i].s===slug)return fleet[i].n;
+    var nodes=document.querySelectorAll('[data-car-name]');
+    for(i=0;i<nodes.length;i++)if(nodes[i].dataset.car===slug)return nodes[i].dataset.carName;
+    return slug;
+  }
+  /* გვერდზე დიალოგი არ არის — false, და გამომძახებელი სხვა გზას სთავაზობს. */
+  var openPublic=function(){return false;};
+  window.FH_BOOKING={open:function(opts){return openPublic(opts);}};
   function bootInquiry(){document.querySelectorAll('[data-inquiry]').forEach(initInquiry);bootDialog();}
   function ajaxifyForms(){
     /* ძველი Netlify-მისამართი მკვდარია (404, ფორმები არ აქვს) და no-cors

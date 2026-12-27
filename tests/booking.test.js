@@ -35,7 +35,10 @@
     28. 80 სიმბოლოზე გრძელი slug / 120-ზე გრძელი სახელი წესებს არ ეჯახება
     29. ნაწილობრივი ცოცხალი ფასი (დეპოზიტის გარეშე) ვადის გასვლისას იხსნება
     30. რიგში მდგარი ჩანაწერის დასტური გადაწერილ ფორმას „მიღებულია"-ს არ აწერს
-    10. ძველი (ნდობის ფანჯრის გარეთ) ფასის დოკუმენტი 'live'-ად არ ითვლება */
+    10. ძველი (ნდობის ფანჯრის გარეთ) ფასის დოკუმენტი 'live'-ად არ ითვლება
+    31. FH_BOOKING.open: დიალოგი იხსნება, მანქანა არჩეულია, შენიშვნა შევსებულია
+    32. FH_BOOKING.open: კლიენტის დაწერილ შენიშვნას მეორე გახსნა არ შლის
+    33. FH_BOOKING.open: უცნობი მანქანა არ ირჩევა; გვერდზე დიალოგი არ არის — false */
 
 const assert = require('assert');
 const fs = require('fs');
@@ -136,6 +139,7 @@ const settle = async () => { for (let i = 0; i < 25; i++) await new Promise((r) 
 ///   fetchAfter — ms (fake clock) before fetch answers; default: at once
 ///   fetchHangs — fetch never answers (a phone in a tunnel)
 ///   fleetSlug  — only this slug has live documents; every other one is a 404
+///   dialog     — the form sits in the page's booking dialog (h.dialog, h.choice)
 ///   offlineAfter — every write after the first hangs, like a lost connection
 async function start(opts) {
   opts = opts || {};
@@ -202,15 +206,22 @@ async function start(opts) {
     projectId: 'p', whatsapp: '',
     cars: opts.cars || { 'audi-q5': opts.built || { p1: 100, p7: 90, p30: 80, dep: 500 } },
   };
+  const choice = { hidden: true, name: { textContent: '' }, querySelector() { return choice.name; } };
+  const dialog = {
+    hidden: true,
+    querySelector(sel) { return sel === '[data-inquiry]' ? root : (sel === '[data-booking-choice]' ? choice : null); },
+  };
   const sandbox = {
     window: {
+      PLANNER_DATA: { fleet: [{ s: 'toyota-prius', n: 'Toyota Prius' }] },
       FH_CFG: cfg,
       FH: { firebase() { return Promise.resolve({ M: M, db: {}, auth: {} }); } },
     },
     document: {
       readyState: 'complete',
       querySelectorAll(sel) { return sel === '[data-inquiry]' ? [root] : []; },
-      querySelector() { return null; },
+      querySelector(sel) { return opts.dialog && sel === '[data-booking-dialog]' ? dialog : null; },
+      body: { classList: { add() {}, remove() {} } },
       getElementById() { return null; },
       // The page redraws the quote on `fh:live-availability`; the fake has
       // to deliver it or the calendar tests would look at a stale box.
@@ -276,7 +287,7 @@ async function start(opts) {
   await settle();
 
   const h = {
-    root: root, cfg: cfg, db: db, fetched: fetched,
+    root: root, dialog: dialog, choice: choice, win: sandbox.window, cfg: cfg, db: db, fetched: fetched,
     docs() { return Object.keys(db.docs).map(function (k) { return db.docs[k]; }); },
     submit() { root.fire('submit'); },
     skew(ms) { skew += ms; },
@@ -796,6 +807,50 @@ test('რიგში მდგარი ჩანაწერის დას�
   assert.notStrictEqual(r.root.status.textContent, T.success, 'ახალი ტექსტი ჯერ არ გაგზავნილა');
   assert.strictEqual(r.root.fields.phone, '+995599000111', 'კლიენტის ახალი ტექსტი არ იშლება');
   assert.strictEqual(r.root.fields.name, 'Nino Beridze');
+});
+
+const PRIUS = { 'toyota-prius': { p1: 75, p7: 68, p30: 56, dep: 300 } };
+
+test('FH_BOOKING.open დიალოგს ხსნის, მანქანას ირჩევს და შენიშვნას ავსებს', async () => {
+  const r = await start({ dialog: true, cars: PRIUS, fields: { car_slug: '', requested_car: '' } });
+  assert.strictEqual(r.win.FH_BOOKING.open({ car: 'toyota-prius', notes: 'x' }), true);
+  assert.strictEqual(r.dialog.hidden, false);
+  assert.strictEqual(r.root.fields.car_slug, 'toyota-prius');
+  assert.strictEqual(r.root.fields.requested_car, 'Toyota Prius');
+  assert.strictEqual(r.choice.name.textContent, 'Toyota Prius');
+  assert.strictEqual(r.choice.hidden, false);
+  assert.strictEqual(r.root.fields.notes, 'x');
+  assert.ok(r.root.quote.textContent.includes('75 ₾'), r.root.quote.textContent);
+  r.submit();
+  await settle();
+  assert.strictEqual(r.docs().length, 1);
+  assert.strictEqual(r.docs()[0].carSlug, 'toyota-prius');
+  assert.strictEqual(r.docs()[0].notes, 'x');
+});
+
+test('FH_BOOKING.open კლიენტის დაწერილ შენიშვნას არ შლის', async () => {
+  const r = await start({ dialog: true, cars: PRIUS });
+  r.win.FH_BOOKING.open({ notes: 'მარშრუტი 1' });
+  // კლიენტს ხელი არ უხლია — მარშრუტი შეიცვალა და შენიშვნაც ახალია.
+  r.win.FH_BOOKING.open({ notes: 'მარშრუტი 2' });
+  assert.strictEqual(r.root.fields.notes, 'მარშრუტი 2');
+  r.root.fields.notes = 'მარშრუტი 2, ბავშვის სავარძელიც მინდა';
+  r.win.FH_BOOKING.open({ notes: 'მარშრუტი 3' });
+  assert.strictEqual(r.root.fields.notes, 'მარშრუტი 2, ბავშვის სავარძელიც მინდა');
+  // ძალიან გრძელი მარშრუტი 1500 სიმბოლომდე იჭრება.
+  r.root.fields.notes = '';
+  r.win.FH_BOOKING.open({ notes: 'ა'.repeat(4000) });
+  assert.strictEqual(r.root.fields.notes.length, 1500);
+});
+
+test('FH_BOOKING.open: უცნობი მანქანა არ ირჩევა; დიალოგის გარეშე false', async () => {
+  const r = await start({ dialog: true, cars: PRIUS });
+  assert.strictEqual(r.win.FH_BOOKING.open({ car: 'no-such-car', notes: 'x' }), true);
+  assert.strictEqual(r.root.fields.car_slug, '');
+  assert.strictEqual(r.choice.hidden, true);
+  assert.strictEqual(r.win.FH_BOOKING.open(), true, 'opts არასავალდებულოა');
+  const bare = await start({ cars: PRIUS });
+  assert.strictEqual(bare.win.FH_BOOKING.open({ car: 'toyota-prius', notes: 'x' }), false);
 });
 
 (async function () {
