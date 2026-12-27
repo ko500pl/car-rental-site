@@ -116,8 +116,8 @@ templates:
       title: "Driving in Georgia — Practical Guides | RentUp"
       description: "{count} practical guides built from our own road, season and vehicle data — what the roads are really like and which car each one needs."
     ru:
-      title: "Гиды по поездкам за рулём в Грузии | RentUp"
-      description: "{count} практических гида на основе наших данных: состояние дорог, лучший сезон и какой автомобиль нужен для каждого маршрута."
+      title: "Путеводители по Грузии для автомобилистов | RentUp"
+      description: "{count} практических путеводителей на основе наших данных: состояние дорог, лучший сезон и какой автомобиль нужен для каждого маршрута."
     fa:
       title: "راهنماهای رانندگی در گرجستان | RentUp"
       description: "{count} راهنمای کاربردی بر پایهٔ داده‌های جاده، فصل و خودرو: جاده‌ها واقعاً چگونه‌اند و هر مسیر چه خودرویی می‌خواهد."
@@ -134,22 +134,22 @@ templates:
   home:
     en:
       title: "Car Rental & Georgia Road Trip Planner | RentUp"
-      description: "Rent a car anywhere in Georgia from 75 ₾/day and plan your route on the same site — real road data for 257 places and 32 ready-made trips."
+      description: "Rent a car anywhere in Georgia from 75 ₾/day and plan your route on the same site — real road data for {attractions} places and {routes} ready-made trips."
     ka:
       title: "ავტომობილების გაქირავება და მარშრუტის დაგეგმვა საქართველოში | RentUp"
-      description: "იქირავეთ ავტომობილი საქართველოს ნებისმიერ წერტილში 75 ₾-დან დღეში და დაგეგმეთ მარშრუტი იმავე საიტზე — 257 ადგილისა და 32 მზა მარშრუტის მონაცემები."
+      description: "იქირავეთ ავტომობილი საქართველოს ნებისმიერ წერტილში 75 ₾-დან დღეში და დაგეგმეთ მარშრუტი იმავე საიტზე — {attractions} ადგილისა და {routes} მზა მარშრუტის მონაცემები."
     ru:
       title: "Аренда авто и планировщик поездок по Грузии | RentUp"
-      description: "Арендуйте автомобиль в любой точке Грузии от 75 ₾ в день и стройте маршрут на этом же сайте — данные о 257 местах и 32 готовых маршрута."
+      description: "Арендуйте автомобиль в любой точке Грузии от 75 ₾ в день и стройте маршрут на этом же сайте — в базе {attractions} мест и {routes} готовых маршрутов."
     fa:
       title: "اجاره خودرو و برنامه‌ریز سفر در گرجستان | RentUp"
-      description: "خودرو را در هر نقطه از گرجستان از 75 لاری در روز اجاره کنید و مسیر سفر را در همین سایت بسازید — اطلاعات واقعی 257 مکان و 32 مسیر آماده."
+      description: "خودرو را در هر نقطه از گرجستان از 75 لاری در روز اجاره کنید و مسیر سفر را در همین سایت بسازید — اطلاعات واقعی {attractions} مکان و {routes} مسیر آماده."
     he:
       title: "השכרת רכב ומתכנן טיולים בגאורגיה | RentUp"
-      description: "השכירו רכב בכל מקום בגאורגיה החל מ-75 ₾ ליום ותכננו את המסלול באותו האתר — נתונים אמיתיים על 257 מקומות ו-32 מסלולים מוכנים."
+      description: "השכירו רכב בכל מקום בגאורגיה החל מ-75 ₾ ליום ותכננו את המסלול באותו האתר — נתונים אמיתיים על {attractions} מקומות ו-{routes} מסלולים מוכנים."
     ar:
       title: "تأجير سيارات ومخطط رحلات في جورجيا | RentUp"
-      description: "استأجر سيارة في أي مكان في جورجيا بدءاً من 75 لاري يومياً وخطط مسارك على الموقع نفسه — بيانات حقيقية لـ257 معلماً و32 مساراً جاهزاً."
+      description: "استأجر سيارة في أي مكان في جورجيا بدءاً من 75 لاري يومياً وخطط مسارك على الموقع نفسه — بيانات حقيقية لـ{attractions} معلماً و{routes} مساراً جاهزاً."
 
   # ---------------------------------------------------------------------
   # Fleet catalogue — /fleet/
@@ -181,22 +181,22 @@ templates:
   car:
     en:
       title: "{name} Rental in Georgia — from {price} ₾/day | RentUp"
-      description: "Rent the {name} in Georgia: {category}, {seats} seats, from {price} ₾/day with full insurance and unlimited mileage across the country."
+      description: "Rent the {name} in Georgia: {category}, {seats} seats, from {price} ₾/day, CDW and TPL insurance included, unlimited mileage within Georgia."
     ka:
       title: "{name}-ის გაქირავება საქართველოში — {price} ₾-დან | RentUp"
-      description: "იქირავეთ {name} საქართველოში: {category}, {seats} ადგილი, {price} ₾-დან დღეში, სრული დაზღვევითა და შეუზღუდავი გარბენით."
+      description: "იქირავეთ {name} საქართველოში: {category}, {seats} ადგილი, {price} ₾-დან დღეში, ფასში ჩართული CDW და TPL დაზღვევითა და შეუზღუდავი გარბენით."
     ru:
       title: "Аренда {name} в Грузии — от {price} ₾/день | RentUp"
-      description: "Арендуйте {name} в Грузии: {category}, число мест — {seats}, от {price} ₾ в день, с полной страховкой и пробегом без ограничений."
+      description: "Арендуйте {name} в Грузии: {category}, число мест — {seats}, от {price} ₾ в день, страхование CDW и TPL включено, пробег не ограничен."
     fa:
       title: "اجاره {name} در گرجستان — از {price} لاری در روز | RentUp"
-      description: "{name} را در گرجستان اجاره کنید: {category}، {seats} صندلی، از {price} لاری در روز، با بیمه کامل و کیلومتر نامحدود."
+      description: "{name} را در گرجستان اجاره کنید: {category}، {seats} صندلی، از {price} لاری در روز، بیمهٔ CDW و TPL در قیمت و کیلومتر نامحدود."
     he:
       title: "השכרת {name} בגאורגיה — החל מ-{price} ₾ ליום | RentUp"
-      description: "השכירו {name} בגאורגיה: {category}, {seats} מושבים, החל מ-{price} ₾ ליום, עם ביטוח מלא וקילומטראז' ללא הגבלה."
+      description: "השכירו {name} בגאורגיה: {category}, {seats} מושבים, החל מ-{price} ₾ ליום, ביטוחי CDW ו-TPL כלולים וקילומטראז' ללא הגבלה."
     ar:
       title: "تأجير {name} في جورجيا — من {price} لاري في اليوم | RentUp"
-      description: "استأجر {name} في جورجيا: {category}، {seats} مقاعد، بسعر يبدأ من {price} لاري يومياً، مع تأمين كامل ومسافة غير محدودة."
+      description: "استأجر {name} في جورجيا: {category}، {seats} مقاعد، بسعر يبدأ من {price} لاري يومياً، وتأمين CDW وTPL مشمول في السعر ومسافة غير محدودة."
 
   # ---------------------------------------------------------------------
   # Trip planner — /map/ and /trip-planner/
@@ -204,22 +204,22 @@ templates:
   planner:
     en:
       title: "Georgia Road Trip Planner — Build Your Route | RentUp"
-      description: "Build a road trip across Georgia on an interactive map: 257 attractions with real drive times and road conditions, plus 32 ready-made routes."
+      description: "Build a road trip across Georgia on an interactive map: {attractions} attractions with real drive times and road conditions, plus {routes} ready-made routes."
     ka:
       title: "მარშრუტის დამგეგმავი საქართველოში — ააგეთ თქვენი გზა | RentUp"
-      description: "ააგეთ საქართველოს მარშრუტი ინტერაქტიულ რუკაზე: 257 ღირსშესანიშნაობა რეალური მართვის დროითა და გზის მდგომარეობით, პლუს 32 მზა მარშრუტი."
+      description: "ააგეთ საქართველოს მარშრუტი ინტერაქტიულ რუკაზე: {attractions} ღირსშესანიშნაობა რეალური მართვის დროითა და გზის მდგომარეობით, პლუს {routes} მზა მარშრუტი."
     ru:
       title: "Планировщик путешествий по Грузии — стройте маршрут | RentUp"
-      description: "Постройте маршрут по Грузии на интерактивной карте: 257 достопримечательностей с реальным временем в пути и состоянием дорог, плюс 32 готовых маршрута."
+      description: "Постройте маршрут по Грузии на интерактивной карте: {attractions} достопримечательностей с реальным временем в пути и состоянием дорог, плюс {routes} готовых маршрутов."
     fa:
       title: "برنامه‌ریز سفر جاده‌ای گرجستان — مسیر خود را بسازید | RentUp"
-      description: "مسیر سفر خود در گرجستان را روی نقشهٔ تعاملی بسازید: 257 جاذبه با زمان واقعی رانندگی و وضعیت جاده، به‌علاوه 32 مسیر آماده برای شروع."
+      description: "مسیر سفر خود در گرجستان را روی نقشهٔ تعاملی بسازید: {attractions} جاذبه با زمان واقعی رانندگی و وضعیت جاده، به‌علاوه {routes} مسیر آماده برای شروع."
     he:
       title: "מתכנן טיולי דרכים בגאורגיה — בנו את המסלול | RentUp"
-      description: "בנו מסלול טיול בגאורגיה על מפה אינטראקטיבית: 257 אתרים עם זמני נסיעה אמיתיים ומצב הדרכים, ועוד 32 מסלולים מוכנים להתחלה."
+      description: "בנו מסלול טיול בגאורגיה על מפה אינטראקטיבית: {attractions} אתרים עם זמני נסיעה אמיתיים ומצב הדרכים, ועוד {routes} מסלולים מוכנים להתחלה."
     ar:
       title: "مخطط رحلات جورجيا البرية — ابنِ مسارك | RentUp"
-      description: "خطط رحلتك البرية في جورجيا على خريطة تفاعلية: 257 معلماً بأوقات قيادة حقيقية وحالة الطرق، إضافة إلى 32 مساراً جاهزاً للبدء منه."
+      description: "خطط رحلتك البرية في جورجيا على خريطة تفاعلية: {attractions} معلماً بأوقات قيادة حقيقية وحالة الطرق، إضافة إلى {routes} مساراً جاهزاً للبدء منه."
 
   # ---------------------------------------------------------------------
   # Routes hub — /tours/

@@ -1153,7 +1153,7 @@ def head_html(lang, current, title, desc, keywords, url, alternates, depth, ld,
                          for l, u in alternates.items())
         alts += f'\n<link rel="alternate" hreflang="x-default" href="{alternates["en"]}">'
     ld = _add_webpage_node(ld, lang, url, title, desc, image)
-    og_img = image or f"{SITE_URL}/assets/og-{lang}.png"
+    og_img = image or f"{SITE_URL}/assets/og-rentup-{lang}.png"
     gf = DESIGN.get("google_fonts", "")
     if lang in LANG_FONT:
         gf = LANG_FONT[lang] + ("&family=" + gf if gf else "")
@@ -2628,6 +2628,23 @@ def counts_sub(s):
              .replace("{cars}", str(len(CARS))))
 
 
+def _counts_deep(node):
+    """counts_sub for every string in a content node."""
+    if isinstance(node, dict):
+        return {k: _counts_deep(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_counts_deep(v) for v in node]
+    return counts_sub(node)
+
+
+# The copy that states the site-wide totals. Other seo_meta templates use the
+# same placeholder names for per-page numbers, so only these two are filled here.
+SEO_TRIP_PLANNER = _counts_deep(SEO_TRIP_PLANNER)
+for _tpl_name in ("home", "planner"):
+    if _tpl_name in (SEO_META.get("templates") or {}):
+        SEO_META["templates"][_tpl_name] = _counts_deep(SEO_META["templates"][_tpl_name])
+
+
 def render_map_page(lang):
     """დამგეგმავის ცალკე გვერდი — მთავარი გვერდი მხოლოდ landing-ია."""
     p = {k: counts_sub(v) for k, v in PAGES["map"][lang].items()}
@@ -3828,8 +3845,10 @@ def llms_txt():
             f"[llms-full.txt]({SITE_URL}/llms-full.txt)"]
     out += ["", "## Languages", ""]
     out += [f"- [{LANG_LABEL[l]}]({SITE_URL + lang_root(l)})" for l in LANGS]
-    out += ["", "## Contact", "", f"- Phone: {SITE['phone']}", f"- Mobile: {SITE['mobile']}",
-            f"- Email: {SITE['email']}",
+    out += ["", "## Contact", "", f"- Phone: {SITE['phone']}",
+            *([f"- WhatsApp: https://wa.me/{SITE['whatsapp']}"] if SITE.get("whatsapp") else []),
+            *([f"- Mobile: {SITE['mobile']}"] if SITE.get("mobile") else []),
+            *([f"- Email: {SITE['email']}"] if SITE.get("email") else []),
             f"- Address: {SITE['address']['en']['street']}, {SITE['address']['en']['city']}"
             f"{(' ' + str(SITE['address_zip'])) if str(SITE.get('address_zip') or '').strip() else ''}, Georgia",
             "", f"Last updated: {TODAY}", ""]
@@ -3921,7 +3940,7 @@ def llms_full_txt():
                 strip_md(a["en"]["body"]),
                 "Tip: " + strip_md(a["en"]["tip"]),
                 "Route from Tbilisi: " + strip_md(a["en"]["route"]), ""]
-    return "\n".join(out)
+    return counts_sub("\n".join(out))
 
 
 def render_404():
@@ -3971,7 +3990,7 @@ LAND_UI = {
            "c1t": "დაგეგმე ტური დამოუკიდებლად", "c1d": "შეადგინე შენი მარშრუტი, აირჩიე ადგილები და დაგეგმე დღეები",
            "c2t": "სტანდარტული ტურები", "c2d": "აირჩიე უკვე დაგეგმილი ტური საქართველოს რეგიონებში",
            "c3t": "მანქანის დაჯავშნა", "c3d": "იპოვე და დაჯავშნე მარშრუტისთვის შესაბამისი ავტომობილი",
-           "c4t": "განვერიანდი Community-ში", "c4d": "გაუზიარე გამოცდილება, იპოვე თანამგზავრები და ახალი ადგილები",
+           "c4t": "გაწევრიანდი Community-ში", "c4d": "გაუზიარე გამოცდილება, იპოვე თანამგზავრები და ახალი ადგილები",
            "s1": "სანახავი ადგილი", "s2": "ავტომობილი", "s3": "აყვანის წერტილი", "s4": "მხარდაჭერა", "s4v": "24/7", "cta": "აირჩიე ავტომობილი", "cta2": "დღის მარშრუტი"},
     "en": {"h1": "What is your plan for today?", "lead": "Pick what you feel like and start your journey across Georgia",
            "c1t": "Plan your own trip", "c1d": "Build your route, pick the places and lay out the days",
@@ -5841,7 +5860,7 @@ for _l, _v in _DOA_PROF_T.items():
 
 _DOA_LAND_T = {
     "ka": ("რა გეგმა გაქვს დღეს?", "აირჩიე სასურველი და დაიწყე შენი მოგზაურობა საქართველოში",
-           "დაგეგმე ტური დამოუკიდებლად", "სტანდარტული ტურები", "მანქანის დაჯავშნა", "განვერიანდი Community-ში"),
+           "დაგეგმე ტური დამოუკიდებლად", "სტანდარტული ტურები", "მანქანის დაჯავშნა", "გაწევრიანდი Community-ში"),
     "en": ("What is your plan for today?", "Pick what you feel like and start your journey across Georgia",
            "Plan your own trip", "Standard tours", "Book a car", "Join the community"),
     "ru": ("Какие планы на сегодня?", "Выберите, что вам ближе, и начните путешествие по Грузии",

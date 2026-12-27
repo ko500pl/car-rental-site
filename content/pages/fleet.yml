@@ -96,7 +96,7 @@ ka:
     text: მაღალი გამავლობის 4x4 — 240 ₾-დან დღეში
   - type: p
     text: >-
-      ერთადერთი კატეგორია, რომლითაც ნებადართულია მოძრაობა სვანეთის (უშგული), თუშეთის (აბანო-ს უღელტეხილი),
+      ერთადერთი კატეგორია, რომლითაც ნებადართულია მოძრაობა სვანეთის (უშგული), თუშეთის (აბანოს უღელტეხილი),
       ხევსურეთისა და ტბეთის გრუნტოვან გზებზე. ავტომობილები აღჭურვილია ბლოკირებადი დიფერენციალით ან დაბალი
       გადაცემით.
   - type: cars
@@ -136,8 +136,6 @@ ka:
     actions:
     - label: კონტაქტი
       href: /contact/
-    - label: ფასები
-      href: /pricing/
 en:
   title: Fleet — the cars we rent out | RentUp
   desc: >-
@@ -274,8 +272,6 @@ en:
     actions:
     - label: Contact
       href: /contact/
-    - label: Prices
-      href: /pricing/
 ru:
   title: Автопарк — какие машины у нас есть | RentUp
   desc: >-
@@ -413,8 +409,6 @@ ru:
     actions:
     - label: Контакты
       href: /contact/
-    - label: Цены
-      href: /pricing/
 fa:
   title: ناوگان — خودروهایی که اجاره می‌دهیم | RentUp
   desc: >-
@@ -549,8 +543,6 @@ fa:
     actions:
     - label: تماس با ما
       href: /contact/
-    - label: قیمت‌ها
-      href: /pricing/
 he:
   title: צי הרכבים — המכוניות שאנחנו משכירים | RentUp
   desc: >-
@@ -682,8 +674,6 @@ he:
     actions:
     - label: צור קשר
       href: /contact/
-    - label: מחירים
-      href: /pricing/
 ar:
   title: الأسطول — السيارات التي نؤجّرها | RentUp
   desc: >-
@@ -817,6 +807,4 @@ ar:
     actions:
     - label: اتصل بنا
       href: /contact/
-    - label: الأسعار
-      href: /pricing/
 

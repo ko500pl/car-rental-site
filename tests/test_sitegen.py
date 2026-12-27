@@ -161,7 +161,7 @@ class ProductFeatureTests(unittest.TestCase):
 
     def test_all_language_og_assets_exist(self):
         for lang in build.LANGS:
-            path = Path("static", "og-" + lang + ".png")
+            path = Path("static", "og-rentup-" + lang + ".png")
             self.assertTrue(path.exists(), str(path))
             self.assertGreater(path.stat().st_size, 1000)
 

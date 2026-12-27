@@ -224,7 +224,7 @@ en:
       to running its own fleet without tying up capital.
   - type: cta
     title: Interested in working together?
-    text: Email us for a corporate offer — we will prepare a quote based on your volume.
+    text: Message us on WhatsApp for a corporate offer — we will prepare a quote based on your volume.
     actions:
     - label: Contact
       href: /contact/
@@ -458,7 +458,7 @@ fa:
       خودی، بدون آنکه سرمایه قفل شود.
   - type: cta
     title: به همکاری علاقه‌مندید؟
-    text: برای دریافت پیشنهاد شرکتی ایمیل بزنید — بر پایهٔ حجم کار شما قیمت‌گذاری می‌کنیم.
+    text: برای دریافت پیشنهاد شرکتی در واتساپ پیام دهید — بر پایهٔ حجم کار شما قیمت‌گذاری می‌کنیم.
     actions:
     - label: تماس
       href: /contact/
@@ -569,7 +569,7 @@ he:
       וחשבונית אחת. עבור חברה זו חלופה להחזקת צי משלה, בלי לקשור הון.
   - type: cta
     title: מעוניינים בשיתוף פעולה?
-    text: שלחו לנו דוא"ל לקבלת הצעה עסקית — נכין הצעת מחיר לפי היקף הפעילות שלכם.
+    text: כתבו לנו ב-WhatsApp לקבלת הצעה עסקית — נכין הצעת מחיר לפי היקף הפעילות שלכם.
     actions:
     - label: צור קשר
       href: /contact/
