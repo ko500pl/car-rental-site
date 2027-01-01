@@ -126,17 +126,20 @@ class InsuranceTests(_Pages):
             for phrase in ("ფრანშიზის ფარგლებში", "в пределах франшизы"):
                 self.assertNotIn(phrase, text, path.name)
 
-    def test_home_deposit_range_and_van_rate_match_the_fleet(self):
-        deposits = [int(c["deposit"]) for c in build.CARS.values()]
-        top = f"{min(deposits)}–{max(deposits)} ₾"
-        van = build.CARS["ford-transit"]
+    def test_home_deposit_and_last_row_match_the_fleet(self):
+        """The quick facts said "Deposit 300–1200 ₾" -- the range of the
+        demonstration cars -- above a table whose deposit column is read from
+        the car files. The fact is gone; the column is the only deposit figure
+        of the block and it is the car files'."""
+        last = list(build.CARS.values())[-1]
         for lang in build.LANGS:
             with self.subTest(lang=lang):
                 blocks = build.PAGES["index"][lang]["blocks"]
                 facts = next(b for b in blocks if b["type"] == "facts")
-                self.assertIn(top, [i["v"] for i in facts["items"]])
+                self.assertFalse([i["v"] for i in facts["items"] if "₾" in i["v"]])
                 table = next(b for b in blocks if b["type"] == "table")
-                self.assertIn(f"{van['price_7_29']} ₾", table["rows"][-1]["cells"])
+                self.assertEqual(table["rows"][-1]["cells"][-4:],
+                                 [f"{last[k]} ₾" for k in ("price_1_6", "price_7_29", "price_30", "deposit")])
 
 
 class ContactChannelTests(_Pages):
@@ -292,14 +295,18 @@ class CountTests(_Pages):
                     stated = {t for t in totals if re.search(r"(?<!\d)%s(?!\d)" % t, main)}
                     self.assertLessEqual(len(stated), 1, stated)
 
-    def test_fleet_size_in_home_copy_is_counted(self):
+    def test_home_copy_states_no_fleet_size(self):
         source = (ROOT / "content/settings/seo_trip_planner.yml").read_text(encoding="utf-8")
         self.assertNotRegex(source, r"[۰-۹]")
         self.assertNotRegex(source, r"(?<!\d)17(?!\d)")
+        # No fleet size, typed or counted: "{cars}" counted the files in
+        # content/cars, and with two files it said "a fleet of 2 cars" about a
+        # fleet that is mostly published live from the phone.
+        self.assertNotIn("{cars}", source)
         for lang in build.LANGS:
             with self.subTest(lang=lang):
                 body = build.SEO_TRIP_PLANNER["home"][lang]["sections"]["rent_a_car"]["body"]
-                self.assertIn(str(len(build.CARS)), body)
+                self.assertNotRegex(body, r"\d+ (?:cars|მანქანა|авто|خودرو|רכבים)")
 
 
 class LlmsTests(unittest.TestCase):

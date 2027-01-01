@@ -91,8 +91,12 @@ class AttractionMediaTests(unittest.TestCase):
 class PublicClaimsTests(unittest.TestCase):
     def test_fleet_size_claims_match_inventory(self):
         content = ROOT / "content"
-        self.assertEqual(len(list((content / "cars").glob("*.yml"))), 17)
+        # The site cannot count the fleet: most of it is published from the
+        # phone and drawn in the browser. So no page states a size, and the
+        # count of car files (2 since the demonstration cars went) is not one.
         stale_claims = (
+            "17 vehicles", "17 cars", "17-vehicle", "17 ავტომობილ", "17 მანქან", "17 машин",
+            "17 автомобил", "17 خودرو", "17 רכבים", "17 כלי רכב", "17 سيارة", "{cars}",
             "120+ vehicles", "more than 120 vehicles", "120-vehicle fleet",
             "120+ ავტომობილი", "120-ზე მეტი ავტომობილი", "120 მანქან",
             "120+ автомобилей", "более 120 автомобилей",
@@ -101,7 +105,12 @@ class PublicClaimsTests(unittest.TestCase):
         offenders = []
         paths = list((content / "pages").glob("*.yml")) + list((content / "settings").glob("*.yml"))
         for path in paths:
-            text = re.sub(r"\s+", " ", path.read_text(encoding="utf-8-sig").lower())
+            raw = path.read_text(encoding="utf-8-sig")
+            if path.name == "seo_car_rental.yml":
+                # The monthly page is withdrawn and its copy is not published
+                # (see the comment at its `data:` block); it is not a claim.
+                raw = raw[:raw.index("\n  monthly:\n")] + raw[raw.index("\n  one-way:\n"):]
+            text = re.sub(r"\s+", " ", raw.lower())
             if any(claim.lower() in text for claim in stale_claims):
                 offenders.append(path.relative_to(ROOT).as_posix())
         self.assertEqual(offenders, [], f"stale fleet-size claims: {offenders}")

@@ -29,7 +29,9 @@ class ExportFleetTests(unittest.TestCase):
 
     def test_all_public_cars_exported(self):
         self.assertEqual(len(self.rows), public_car_count())
-        self.assertEqual(len(self.rows), 17)
+        # The two cars that have a file; the fifteen demonstration cars were
+        # removed on 2027-01-01 and must not come back through an export.
+        self.assertEqual([r["slug"] for r in self.rows], ["toyota-corolla", "hyundai-tucson"])
 
     def test_prices_are_ints(self):
         for r in self.rows:
@@ -49,13 +51,22 @@ class ExportFleetTests(unittest.TestCase):
             self.assertGreaterEqual(r["price_7_29_gel"], r["price_30_gel"], r["slug"])
 
     def test_policy_by_category(self):
+        # Real cars: the excess and the minimum age come from rental_policy.yml
+        # by the car's category (economy 300 ₾ / 21, crossover 600 ₾ / 23).
         by_slug = {r["slug"]: r for r in self.rows}
-        self.assertEqual(by_slug["toyota-prius"]["excess_gel"], 300)
-        self.assertEqual(by_slug["toyota-prius"]["min_age"], 21)
-        self.assertEqual(by_slug["bmw-5-series"]["min_age"], 25)
-        self.assertEqual(by_slug["toyota-land-cruiser-prado"]["excess_gel"], 1200)
-        self.assertEqual(by_slug["ford-transit"]["excess_gel"], 800)
+        self.assertEqual(by_slug["toyota-corolla"]["excess_gel"], 300)
+        self.assertEqual(by_slug["toyota-corolla"]["min_age"], 21)
+        self.assertEqual(by_slug["hyundai-tucson"]["excess_gel"], 600)
+        self.assertEqual(by_slug["hyundai-tucson"]["min_age"], 23)
         self.assertEqual({r["mileage"] for r in self.rows}, {"unlimited"})
+        # The categories with no car file today, on sample cars.
+        sample = {f"sample-{cat}": {"category": cat, "price_1_6": "1", "price_7_29": "1", "price_30": "1",
+                                    "deposit": "0", "en": {"name": cat}}
+                  for cat in ("business", "offroad", "van")}
+        rows = {r["category"]: r for r in ef.fleet_rows(cars=sample)[0]}
+        self.assertEqual(rows["business"]["min_age"], 25)
+        self.assertEqual(rows["offroad"]["excess_gel"], 1200)
+        self.assertEqual(rows["van"]["excess_gel"], 800)
 
     def test_unknown_platform_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,7 +81,7 @@ class ExportFleetTests(unittest.TestCase):
             self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
             with p.open(encoding="utf-8-sig", newline="") as fh:
                 data = list(csv.DictReader(fh))
-            self.assertEqual(len(data), 17)
+            self.assertEqual(len(data), public_car_count())
             self.assertEqual(list(data[0].keys()), [ef.COLUMNS["localrent"][k] for k in ef.KEYS])
 
 

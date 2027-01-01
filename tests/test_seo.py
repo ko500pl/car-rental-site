@@ -116,5 +116,35 @@ class SeoAuditTests(unittest.TestCase):
         self.assertEqual(self.report.has_errors, any(f.severity == seo_audit.ERROR for f in self.report.findings))
 
 
+class GuardListTests(unittest.TestCase):
+    """The guard lists on hand-made pages, so they run without dist/."""
+
+    ORIGIN = "https://rentup.ge"
+
+    def page(self, path, robots, canonical):
+        return seo_audit.PageData(
+            path=path, file=Path("index.html"), lang=None, robots=robots, canonical_urls=[canonical],
+            title="t", description="d", has_keywords_meta=False, h1_count=1, hreflang={},
+            hreflang_pairs=[], images_have_alt=[], anchors=[], ld_json_blocks=[], readable=True)
+
+    def errors(self, pages):
+        report = seo_audit.Report()
+        seo_audit._check_guard_lists({p.path: p for p in pages}, seo_audit.AuditConfig(), report)
+        return [(f.page, f.check) for f in report.findings if f.severity == seo_audit.ERROR]
+
+    def test_a_withdrawn_address_that_forwards_is_not_a_page_hidden_by_mistake(self):
+        """/car-rental/<category>/ that no longer passes the quality gate keeps
+        a stub: noindex, canonical on the page it forwards to (build.py
+        `withdrawn_redirects`). That is not what the guard is for."""
+        stub = self.page("/car-rental/van/", "noindex", self.ORIGIN + "/fleet/")
+        self.assertEqual(self.errors([stub]), [])
+
+    def test_a_real_page_marked_noindex_is_still_an_error(self):
+        hidden = self.page("/car-rental/tbilisi/", "noindex", self.ORIGIN + "/car-rental/tbilisi/")
+        self.assertEqual(self.errors([hidden]), [("/car-rental/tbilisi/", seo_audit.CHECK_GUARD_INDEXABLE)])
+        hub = self.page("/car-rental/", "noindex, follow", self.ORIGIN + "/car-rental/")
+        self.assertEqual(self.errors([hub]), [("/car-rental/", seo_audit.CHECK_GUARD_INDEXABLE)])
+
+
 if __name__ == "__main__":
     unittest.main()

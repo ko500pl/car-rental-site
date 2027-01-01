@@ -338,7 +338,9 @@ class FleetAdminTests(unittest.TestCase):
         self.assertIn("automatic", cfg["specs"]["gear"])
         self.assertIn("electric", cfg["specs"]["fuel"])
         tucson = next(c for c in cfg["cars"] if c["slug"] == "hyundai-tucson")
-        self.assertEqual((tucson["p1"], tucson["dep"], tucson["cat"]), (130, 600, "suv"))
+        # What content/cars/hyundai-tucson.yml says: the owner's real rate
+        # (100 ₾ a day, as the phone publishes it) and no deposit amount.
+        self.assertEqual((tucson["p1"], tucson["dep"], tucson["cat"]), (100, 0, "suv"))
         self.assertEqual(set(cfg["firebase"]), {"apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId"})
 
 
@@ -366,3 +368,78 @@ class BookingAdminPageTests(unittest.TestCase):
                          "the rules decide who is admin; a client-side claim check locked the real admin out")
         self.assertIn("onSnapshot", source)
         self.assertIn("orderBy('created', 'desc')", source)
+
+
+class WithdrawnPageTests(unittest.TestCase):
+    """2027-01-01: fifteen demonstration cars were removed and the owner's real
+    fleet is published live from the phone. Pages that named those cars, or
+    that need more cars than have a file, are not built -- and their addresses
+    forward instead of answering 404 (GitHub Pages cannot send a 301)."""
+
+    def test_only_real_cars_have_a_file(self):
+        self.assertEqual(set(build.CARS), {"toyota-corolla", "hyundai-tucson"})
+        self.assertFalse(set(build.RETIRED_CAR_SLUGS) & set(build.CARS_ALL))
+
+    def test_a_category_page_needs_two_cars_that_exist(self):
+        gone = {"data": {"car_slugs": ["toyota-prius", "hyundai-elantra", "toyota-corolla"]}}
+        self.assertFalse(build.rental_quality_ok("category", gone))
+        self.assertTrue(build.rental_quality_ok("category", {"data": {"car_slugs": list(build.CARS)}}))
+        for key, cat in build._seo_cats().items():
+            with self.subTest(category=key):
+                self.assertEqual([s for s in cat["data"]["car_slugs"] if s not in build.CARS], [])
+                self.assertNotIn("price_from_gel", cat["data"], "the price is read from the car files")
+
+    def test_a_price_table_row_counts_only_while_its_car_has_those_rates(self):
+        tucson = build.CARS["hyundai-tucson"]
+        row = {"car_slug": "hyundai-tucson", **{k: int(tucson[k]) for k in ("price_1_6", "price_7_29", "price_30")}}
+        self.assertEqual(build.current_price_rows([row]), [row])
+        self.assertEqual(build.current_price_rows([{**row, "price_30": int(tucson["price_30"]) - 2}]), [])
+        self.assertEqual(build.current_price_rows([{**row, "car_slug": "toyota-prius"}]), [])
+        monthly = build.SEO_CAR_RENTAL["durations"]["monthly"]
+        self.assertEqual(build.current_price_rows(monthly["data"]["price_table"]), monthly["data"]["price_table"])
+        self.assertFalse(build.rental_quality_ok("duration", monthly))
+
+    def test_every_withdrawn_address_forwards(self):
+        for lang in build.LANGS:
+            root = build.lang_root(lang)
+            moved = dict(build.withdrawn_redirects(lang))
+            with self.subTest(lang=lang):
+                for slug in build.RETIRED_CAR_SLUGS:
+                    self.assertEqual(moved[f"{root}fleet/{slug}/"], f"{root}fleet/")
+                for cat in build.SEO_CATEGORY_ORDER:
+                    if build.render_rental_category(lang, cat) is None:
+                        self.assertEqual(moved[build.rental_cat_url(lang, cat, False)], f"{root}fleet/")
+                        self.assertEqual(build.rental_cat_href(lang, cat), f"{root}fleet/")
+                self.assertIsNone(build.render_rental_duration(lang, "monthly"))
+                self.assertEqual(moved[f"{root}car-rental/monthly/"], f"{root}car-rental/")
+                # nothing that is still a page is forwarded away
+                for slug in build.CARS:
+                    self.assertNotIn(build.car_url(lang, slug, False), moved)
+                for key in ("one-way", "with-driver", "airport-pickup"):
+                    self.assertNotIn(f"{root}car-rental/{key}/", moved)
+        stub = build.redirect_stub("ka", "/ka/fleet/", build.SITE_URL + "/ka/fleet/")
+        self.assertIn('content="noindex"', stub)
+        self.assertIn('<link rel="canonical" href="https://rentup.ge/ka/fleet/">', stub)
+
+    def test_the_hub_lists_no_category_page_that_is_not_built(self):
+        for lang in build.LANGS:
+            html = build.render_car_rental_hub(lang)
+            with self.subTest(lang=lang):
+                for cat in build.SEO_CATEGORY_ORDER:
+                    if not build.rental_cat_built(cat, lang):
+                        self.assertNotIn(build.rental_cat_url(lang, cat, False), html)
+                        self.assertNotIn(build.rental_cat_url(lang, cat), html)      # JSON-LD ItemList
+
+    def test_the_sitemap_has_no_withdrawn_address(self):
+        urls = [loc(l) for entries in build.sitemap_children().values() for loc, *_ in entries for l in build.LANGS]
+        moved = {build.SITE_URL + path for lang in build.LANGS for path, _ in build.withdrawn_redirects(lang)}
+        self.assertEqual(sorted(moved & set(urls)), [])
+        self.assertEqual(len([u for u in urls if "/fleet/" in u and u.rstrip("/").count("/") > 3
+                              and not u.endswith("/fleet/")]), len(build.CARS) * len(build.LANGS))
+
+    def test_fleet_json_ld_offers_are_the_car_files(self):
+        offers = build.offer_catalog("en")["itemListElement"]
+        self.assertEqual([(o["itemOffered"]["serviceType"], o["priceSpecification"]["price"]) for o in offers],
+                         [("Economy class", build.CARS["toyota-corolla"]["price_1_6"]),
+                          ("Crossover / SUV", build.CARS["hyundai-tucson"]["price_1_6"])])
+        self.assertFalse([o for o in offers if "availability" in o], "the files carry no stock")

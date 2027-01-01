@@ -75,7 +75,7 @@ class YoungDriverTest(unittest.TestCase):
 
     def test_dialog_gets_the_sentences_and_the_category_of_every_car(self):
         for lang in build.LANGS:
-            cfg = fh_cfg(build.render_car(lang, "toyota-rav4", build.CARS["toyota-rav4"]))
+            cfg = fh_cfg(build.render_car(lang, "hyundai-tucson", build.CARS["hyundai-tucson"]))
             self.assertEqual(cfg["carCats"], {s: c["category"] for s, c in build.CARS.items()})
             self.assertEqual(cfg["youngDriver"], {c: build.young_driver_note(lang, c)
                                                   for c in ("suv", "business", "offroad", "minivan")})
@@ -121,7 +121,7 @@ class SimilarCarTest(unittest.TestCase):
 
     def test_car_page_says_it_beside_the_booking_button(self):
         for lang in build.LANGS:
-            html = build.render_car(lang, "toyota-rav4", build.CARS["toyota-rav4"])
+            html = build.render_car(lang, "hyundai-tucson", build.CARS["hyundai-tucson"])
             self.assertRegex(html, rf"data-booking-open[^>]*>[^<]*</button>\s*<p[^>]*>{SIMILAR[lang]}</p>")
 
 
@@ -129,7 +129,7 @@ class NoPrepaymentTest(unittest.TestCase):
     def test_the_setting_says_no_and_nothing_can_print_a_payment_demand(self):
         self.assertIs(build.BOOKING["payment_required"], False)
         for lang in build.LANGS:
-            self.assertIs(fh_cfg(build.render_car(lang, "toyota-rav4", build.CARS["toyota-rav4"]))["booking"]["payment_required"], False)
+            self.assertIs(fh_cfg(build.render_car(lang, "hyundai-tucson", build.CARS["hyundai-tucson"]))["booking"]["payment_required"], False)
         auth = (ROOT / "static" / "auth.js").read_text(encoding="utf-8")
         for text in ("Payment required", "Требуется оплата", "required:\""):
             self.assertNotIn(text, auth)

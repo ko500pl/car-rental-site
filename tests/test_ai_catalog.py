@@ -28,7 +28,10 @@ class AiCatalogTests(unittest.TestCase):
         self.assertEqual(bad, [], f"places with a missing name: {bad[:10]}")
 
     def test_fleet_is_priced(self):
-        self.assertEqual(len(self.cat["cars"]), 17)
+        # The assistant may only offer cars that have a file in content/cars.
+        self.assertEqual({c["s"] for c in self.cat["cars"]},
+                         {p.stem for p in (ROOT / "content/cars").glob("*.yml")})
+        self.assertTrue(self.cat["cars"])
         bad = [c["s"] for c in self.cat["cars"] if not c["p"][0] or not c["cat"]]
         self.assertEqual(bad, [], f"cars without a 1–6 day price or category: {bad}")
 

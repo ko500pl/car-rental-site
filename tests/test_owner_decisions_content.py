@@ -46,6 +46,11 @@ def cars_in(cat):
     return [c for c in build.CARS.values() if c["category"] == cat]
 
 
+# The categories that have a car file. A table row, a "from N ₾" heading and a
+# price exist only for these (2027-01-01: economy and crossover).
+STOCKED = [c for c in CATS if cars_in(c)]
+
+
 def low(cat, key="price_1_6"):
     return min(int(c[key]) for c in cars_in(cat))
 
@@ -165,7 +170,10 @@ class PromiseTests(_Site):
             facts = [b for b in build.PAGES["about"][lang]["blocks"] if b["type"] == "facts"][0]["items"]
             with self.subTest(lang=lang):
                 self.assertNotIn(staff[lang], [i["k"] for i in facts])
-                self.assertEqual([i["v"] for i in facts], ["2019", str(len(build.CARS)), "6"])
+                # No fleet size: the files in content/cars are not the fleet
+                # (most cars are published live from the phone), so a count
+                # is one more figure nobody can check.
+                self.assertEqual([i["v"] for i in facts], ["2019", "6"])
 
     def test_d15_about_page_has_no_other_unverifiable_figure(self):
         for lang in LANGS:
@@ -205,7 +213,14 @@ class YoungDriverTests(_Site):
             r"\b15 ?(?:[–-]|to|до|تا|עד|إلى|و) ?25 ?(?:₾|GEL|ლარ|лари|لاری|לארי|لاري)"), [])
 
     def test_every_young_driver_statement_agrees_with_the_terms(self):
+        # Another amount in such a sentence must be a published deposit or
+        # excess: a car file's, or a row of the "Deposit and excess by
+        # category" table the guides quote (pricing.yml).
         deposits = {int(c["deposit"]) for c in build.CARS.values()}
+        tiers = next(b for b in build.PAGES["pricing"]["en"]["blocks"]
+                     if b["type"] == "table" and len(b["rows"]) == len(CATS) and not b.get("source"))
+        deposits |= {int(cell.replace(" ", "").replace("\u00a0", "").rstrip("₾"))
+                     for row in tiers["rows"] for cell in row["cells"][1:3]}
         seen = 0
         for lang, pages in self._blocks.items():
             bands = self.terms(lang)
@@ -315,9 +330,9 @@ class FleetTableTests(_Site):
     def test_d6_home_table_is_the_car_files(self):
         for lang in LANGS:
             t = table("index", lang)
-            self.assertEqual(len(t["rows"]), len(CATS))
+            self.assertEqual(len(t["rows"]), len(STOCKED))
             self.assertNotRegex(t["caption"], r"20\d\d")
-            for cat, row in zip(CATS, t["rows"]):
+            for cat, row in zip(STOCKED, t["rows"]):
                 with self.subTest(lang=lang, cat=cat):
                     name, models, *prices = row["cells"]
                     self.assertEqual(name, build.cat_label(cat, lang))
@@ -337,8 +352,8 @@ class FleetTableTests(_Site):
             return f"{lo:g}" if lo == hi else f"{lo:g}–{hi:g}"
         for lang in LANGS:
             t = table("fleet", lang)
-            self.assertEqual(len(t["rows"]), len(CATS))
-            for cat, row in zip(CATS, t["rows"]):
+            self.assertEqual(len(t["rows"]), len(STOCKED))
+            for cat, row in zip(STOCKED, t["rows"]):
                 with self.subTest(lang=lang, cat=cat):
                     cs = cars_in(cat)
                     name, seats, bags, gears, fuel, rate = [c.lstrip(LRM) for c in row["cells"]]
@@ -351,8 +366,15 @@ class FleetTableTests(_Site):
                     self.assertIn(f"{low(cat)} ₾", rate)
 
     def test_ranges_keep_their_order_in_right_to_left_tables(self):
+        # A range needs two cars that differ, and no category has two today:
+        # a second economy car with seven seats is added for the test.
+        cars = dict(build.CARS)
+        cars["sample"] = {**build.CARS["toyota-corolla"], "seats": "7", "luggage": "4", "fuel_100km": "9"}
         for lang in ("fa", "he", "ar"):
-            spans = [c for row in table("fleet", lang)["rows"] for c in row["cells"] if "–" in c]
+            with mock.patch.object(build, "CARS", cars), \
+                    mock.patch.dict(build.CAR_PRICES, {"sample": build.CAR_PRICES["toyota-corolla"]}):
+                rows = build.category_rows("fleet_specs", lang)
+            spans = [c for row in rows for c in row["cells"] if "–" in c]
             with self.subTest(lang=lang):
                 self.assertTrue(spans)
                 self.assertEqual([c for c in spans if not c.startswith(LRM)], [])
@@ -361,15 +383,45 @@ class FleetTableTests(_Site):
         for lang in LANGS:
             heads = [b["text"] for b in build.PAGES["fleet"][lang]["blocks"]
                      if b["type"] == "h2" and "₾" in b["text"]]
-            for cat, h in zip(CATS, heads):
+            self.assertEqual(len(heads), len(STOCKED))
+            for cat, h in zip(STOCKED, heads):
                 with self.subTest(lang=lang, cat=cat):
                     self.assertIn(f"{low(cat)} ₾", h)
 
-    def test_a_category_without_cars_leaves_the_tables_but_not_the_build(self):
-        left = {s: c for s, c in build.CARS.items() if c["category"] != "van"}
+    def test_a_category_without_cars_has_no_row_no_section_and_no_price(self):
+        """It used to borrow the cheapest car of the whole fleet: with the vans
+        gone the fleet page said "Commercial vans — from 70 ₾" (a Corolla)."""
+        raw = yaml.safe_load((ROOT / "content/pages/fleet.yml").read_text(encoding="utf-8"))["en"]
+        left = {s: c for s, c in build.CARS.items() if c["category"] != "suv"}
         with mock.patch.object(build, "CARS", left):
-            self.assertEqual(len(build.category_rows("home_prices", "en")), len(CATS) - 1)
-            self.assertRegex(build.fill_category_figures("{price:van} ₾", "en"), r"^\d+ ₾$")
+            self.assertEqual(len(build.category_rows("home_prices", "en")), len(STOCKED) - 1)
+            self.assertIsNone(build._lowest("suv"))
+            self.assertIsNone(build.cheapest_price("suv"))
+            # the whole section goes: heading, description and the empty grid
+            blocks = build.fill_category_figures(raw, "en")["blocks"]
+            self.assertNotIn("suv", [b.get("category") for b in blocks if b["type"] == "cars"])
+            self.assertFalse([b for b in blocks if b["type"] == "h2" and "Crossover" in b["text"]])
+            self.assertIn("economy", [b.get("category") for b in blocks if b["type"] == "cars"])
+            # a price quoted anywhere else stops the build instead of lying
+            with self.assertRaisesRegex(ValueError, "suv"):
+                build.fill_category_figures("a crossover at {price:suv} GEL", "en")
+            # a recommendation names the class, without a price, and leads to the fleet page
+            href, label, price = build.category_offer("en", "suv")
+            self.assertEqual((href, label, price), ("/fleet/", build.cat_label("suv", "en"), None))
+
+    def test_no_page_quotes_a_price_for_a_category_with_no_car(self):
+        empty = [c for c in CATS if c not in STOCKED]
+        self.assertTrue(empty, "every category has a car again — this test can go")
+        frm = {"en": "from", "ka": "₾-დან", "ru": "от", "fa": "از", "he": "החל מ-", "ar": "من"}
+        for lang in LANGS:
+            fleet = self._site[lang]["fleet"]
+            for cat in empty:
+                with self.subTest(lang=lang, cat=cat):
+                    self.assertNotIn(build.cat_label(cat, lang) + " —", fleet)
+                    self.assertIsNone(build.render_rental_category(lang, cat))
+        a = next(a for a in build.ATTRACTIONS.values() if a.get("car_category") == "offroad")
+        # the side box of a 4x4-only place: the fuel row stays, "per day from N ₾" does not
+        self.assertEqual(build.rent_box("en", a).count('class="rentrow"'), 1)
 
     def test_no_placeholder_reaches_a_page(self):
         self.assertEqual(self.hits(r"\{(?:price|usd):"), [])
@@ -393,7 +445,7 @@ class DollarTests(_Site):
                     r"(?:USD|აშშ|доллар|دلار|דולר|دولار)", text):
                 seen += 1
                 self.assertEqual(int(usd), half_up(gel), (lang, name, gel))
-        self.assertGreater(seen, 100)
+        self.assertGreater(seen, 40)      # two cars, six languages: the hints are still being read
 
     def test_faq_has_no_hand_typed_dollars(self):
         raw = (ROOT / "content/pages/faq.yml").read_text(encoding="utf-8")
@@ -435,8 +487,9 @@ class OtherWordingTests(_Site):
     def test_fleet_count_never_governs_a_russian_or_arabic_noun(self):
         text = re.sub(r"\s+", " ", (ROOT / "content/settings/seo_trip_planner.yml")
                       .read_text(encoding="utf-8"))
-        self.assertGreater(text.count("{cars}"), 8)
-        self.assertNotRegex(text, r"\{cars\} (?:машин|автомобил|سيار)")
+        # The copy states no fleet size at all now (see PublicClaimsTests).
+        self.assertNotIn("{cars}", text)
+        self.assertNotRegex(text, r"(?<!\d)17(?!\d)")
 
 
 if __name__ == "__main__":

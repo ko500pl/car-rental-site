@@ -91,6 +91,16 @@ class MarketingPackTests(unittest.TestCase):
         for word in ("discount", "скидк", "ფასდაკლ", "הנחה", "خصم", "تخفیف", "bonus", "бонус"):
             self.assertNotIn(word, text)
 
+    def test_a_listing_answer_carries_the_price_not_the_placeholder(self):
+        """The FAQ writes `{price:economy}` so the figure follows the car files."""
+        low = mp.category_prices()
+        self.assertEqual(mp.fill_prices("from {price:economy} GEL"), f"from {low['economy']} GEL")
+        self.assertNotRegex(self.files["LISTINGS_PACK.md"], r"\{\w+:\w+\}")
+        with self.assertRaises(ValueError):
+            mp.fill_prices("a van at {price:van} GEL")          # no van has a car file
+        with self.assertRaises(ValueError):
+            mp.fill_prices("about {usd:economy} USD")           # the pack has no exchange rate
+
     def test_review_templates_cover_all_languages(self):
         text = self.files["REVIEW_REQUEST_TEMPLATES.md"]
         for lang in LANGS:

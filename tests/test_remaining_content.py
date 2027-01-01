@@ -92,8 +92,11 @@ class MinivanSeatsTests(unittest.TestCase):
              "fa": "ون هفت تا نُه‌نفره", "he": "מיניוואן לשבעה עד תשעה", "ar": "لسبعة إلى تسعة ركاب"}
 
     def test_how_to_rent_post_matches_the_fleet(self):
+        # The fleet has no minivan with a page today; when one is added its
+        # seats must agree with what the article says (seven to nine).
         seats = [int(c["seats"]) for c in content.cars_in("minivan")]
-        self.assertEqual((min(seats), max(seats)), (7, 9))
+        if seats:
+            self.assertEqual((min(seats), max(seats)), (7, 9))
         for lang in LANGS:
             with self.subTest(lang=lang):
                 self.assertIn(self.RIGHT[lang], text_of(build.render_post(lang, self.SLUG, build.POSTS[self.SLUG])))
@@ -117,9 +120,13 @@ class PersianTermTests(content._Site):
         self.assertEqual(bad[:20], [], f"{len(bad)} places")
 
     def test_rendered_pages_use_the_terms_names(self):
-        for name in ("fleet", "car-rental", "car-rental/van", "terms"):
+        # The pages that name the commercial van: the hub and the Terms. The
+        # fleet page has no van section while no van has a car file, and
+        # /car-rental/van/ is not built -- neither may use the other name.
+        for name in ("car-rental", "terms"):
+            self.assertIn("ون باری", self._site["fa"][name])
+        for name in ("fleet", "car-rental", "terms"):
             with self.subTest(page=name):
-                self.assertIn("ون باری", self._site["fa"][name])
                 self.assertNotIn("ون تجاری", self._site["fa"][name])
                 self.assertNotRegex(self._site["fa"][name], "(?:کلاس|رده|خودروی) اقتصادی")
 
@@ -183,7 +190,10 @@ class RangeDirectionTests(unittest.TestCase):
             pages["post"] = build.render_post(lang, slug, build.POSTS[slug])
             pages["guide"] = build.render_guide(lang, guide, build.GUIDES[guide])
             pages["trip"] = build.render_itinerary(lang, trip, build.ITINERARIES[trip])
-            pages["van"] = build.render_rental_category(lang, "van")
+            # A category page, which no category earns today (two cars with a
+            # file): rendered with the two existing cars listed under it.
+            with mock.patch.dict(build._seo_cats()["van"]["data"], {"car_slugs": list(build.CARS)[:2]}):
+                pages["van"] = build.render_rental_category(lang, "van")
             for name, page in pages.items():
                 with self.subTest(lang=lang, page=name):
                     self.assertEqual(self.loose(self.written(page))[:5], [])

@@ -67,8 +67,15 @@ class CatalogueScriptTest(unittest.TestCase):
                 self.with_script(html, lang)
 
     def test_car_rental_pages_mark_their_cars(self):
+        # A category page needs two cars with a file (rental_quality_ok), and
+        # no category has two today -- so the page is rendered here with the
+        # two that exist listed under one category.
+        two = mock.patch.dict(build._seo_cats()["suv"]["data"], {"car_slugs": list(build.CARS)[:2]})
         for lang in build.LANGS:
-            for html in (build.render_car_rental_hub(lang), build.render_rental_category(lang, "suv")):
+            self.assertIsNone(build.render_rental_category(lang, "suv"))
+            with two:
+                pages = (build.render_car_rental_hub(lang), build.render_rental_category(lang, "suv"))
+            for html in pages:
                 with self.subTest(lang=lang):
                     cards = car_cards(html)
                     self.assertTrue(cards)

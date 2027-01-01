@@ -75,9 +75,12 @@ class DepositReturnTests(content._Site):
                 self.assertIn(HUB[lang], " ".join(build.SEO_CAR_RENTAL["hub"][lang]["answer"].split()))
 
     def test_hub_category_and_monthly_pages_state_both(self):
+        # The hub always; the monthly and the category pages while they are
+        # built (none is since 2027-01-01 -- see build.rental_quality_ok).
         keys = ["car-rental", "car-rental/monthly"] + ["car-rental/" + k for k in build.SEO_CATEGORY_ORDER]
         for lang in LANGS:
-            for key in keys:
+            self.assertIn("car-rental", self._site[lang])
+            for key in [k for k in keys if k in self._site[lang]]:
                 text = plain(self._site[lang][key])
                 with self.subTest(lang=lang, page=key):
                     self.assertRegex(text, DAYS[lang])
@@ -97,15 +100,19 @@ class YoungDriverRowTests(unittest.TestCase):
         return pages
 
     def test_a_row_removed_in_every_language_stops_the_build(self):
-        for cat in build.CATS:
+        # Only a category that has a car needs its row; one without is
+        # test_a_category_without_cars_needs_no_row.
+        stocked = {c["category"] for c in build.CARS.values()}
+        self.assertTrue(stocked)
+        for cat in [c for c in build.CATS if c["key"] in stocked]:
             with self.subTest(category=cat["key"]), self.assertRaisesRegex(ValueError, cat["key"]):
                 build.young_driver_rows(self.pages_without(cat["en"]))
 
     def test_a_category_without_cars_needs_no_row(self):
-        cars = {k: c for k, c in build.CARS.items() if c["category"] != "minivan"}
+        cars = {k: c for k, c in build.CARS.items() if c["category"] != "suv"}
         with mock.patch.object(build, "CARS", cars):
-            rows = build.young_driver_rows(self.pages_without("Minivan"))
-        self.assertNotIn("minivan", rows)
+            rows = build.young_driver_rows(self.pages_without("Crossover / SUV"))
+        self.assertNotIn("suv", rows)
 
 
 class AdminConfigTests(unittest.TestCase):
@@ -129,7 +136,12 @@ class WordingTests(content._Site):
         meta = yaml.safe_load((ROOT / "content/settings/meta.yml").read_text(encoding="utf-8"))
         text = json.dumps(meta, ensure_ascii=False)
         self.assertNotRegex(text, "7[–-]8")
-        self.assertEqual(len(re.findall("7–9", text)), len(LANGS))
+        # The hand-typed price list is gone: the offers of the fleet page's
+        # JSON-LD are read from the car files (build.offer_catalog).
+        self.assertFalse([lang for lang in LANGS if "offers" in meta[lang]])
+        names = [o["itemOffered"]["serviceType"] for o in build.offer_catalog("en")["itemListElement"]]
+        self.assertEqual(names, [build.cat_label(c["key"], "en") for c in build.CATS
+                                 if any(x["category"] == c["key"] for x in build.CARS.values())])
 
     def test_georgian_wording(self):
         for page in ("car-rental/tbilisi", "car-rental/kutaisi-airport"):
@@ -142,8 +154,8 @@ class WordingTests(content._Site):
                           "fa": "امروز ناوگان", "he": "כיום הצי", "ar": "واليوم يضم"}.items():
             with self.subTest(lang=lang):
                 self.assertNotIn(bad, self._site[lang]["about"])
-        self.assertIn("The fleet holds 17 vehicles and we operate from six locations.", self._site["en"]["about"])
-        self.assertIn("يضم أسطولنا اليوم 17 سيارة", self._site["ar"]["about"])
+        self.assertIn("We operate from six locations.", self._site["en"]["about"])
+        self.assertIn("نعمل من ستة مواقع.", self._site["ar"]["about"])
 
     def test_persian_faq_uses_the_names_of_the_terms(self):
         faq = json.dumps(build.PAGES["faq"]["fa"], ensure_ascii=False)
