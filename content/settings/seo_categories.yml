@@ -3,7 +3,17 @@
 # /car-rental/business/, /car-rental/van/) — one entry per key in
 # content/settings/categories.yml.
 #
-# All `data:` values are computed from content/cars/*.yml, content/routes/*.yml
+# `data.car_slugs` lists only cars that have a file in content/cars/ -- a page
+# is built when at least two of them exist (build.py `rental_quality_ok`), and
+# its "from N ₾" is read from those files, never typed here. On 2027-01-01 the
+# fifteen demonstration cars were removed: no category has two cars, so none of
+# the six pages is built and each address forwards to the fleet page. THE COPY
+# BELOW STILL DESCRIBES THE REMOVED MODELS (Prius, RAV4, Pajero, Alphard,
+# Camry, Transit ...) and their prices, deposits and seat counts; it is not
+# published. Rewrite it around the real cars before a category gets its second
+# car file -- otherwise the page comes back with that text.
+#
+# The other `data:` values are computed from content/routes/*.yml
 # and content/attractions/*.yml — not invented. See docs/seo/SEO_KEYWORD_MAP.md
 # for the keyword -> page mapping this file supports.
 #
@@ -256,10 +266,7 @@ seo_categories:
         ويُعاد في الحال.
   data:
     car_slugs:
-    - hyundai-elantra
     - toyota-corolla
-    - toyota-prius
-    price_from_gel: 75
     seats_range: '5'
     luggage_range: '2'
     clearance_range: 135-145
@@ -516,9 +523,6 @@ seo_categories:
   data:
     car_slugs:
     - hyundai-tucson
-    - mitsubishi-outlander
-    - toyota-rav4
-    price_from_gel: 130
     seats_range: 5-7
     luggage_range: 3-4
     clearance_range: 181-195
@@ -806,11 +810,7 @@ seo_categories:
       a: 1200 ₾، أعلى مستوى تأمين مسترد في الأسطول؛ يُحجز على البطاقة عند الاستلام ويُحرَّر خلال 3
         أيام عمل من الإرجاع، أو يُؤخذ نقدًا ويُعاد في الحال.
   data:
-    car_slugs:
-    - mitsubishi-pajero
-    - mitsubishi-delica-d-5
-    - toyota-land-cruiser-prado
-    price_from_gel: 240
+    car_slugs: []
     seats_range: 7-8
     luggage_range: '4'
     clearance_range: 210-235
@@ -1061,11 +1061,7 @@ seo_categories:
       a: 1000 ₾؛ يُحجز على البطاقة عند الاستلام ويُحرَّر خلال 3 أيام عمل من الإرجاع، أو يُؤخذ نقدًا
         ويُعاد في الحال.
   data:
-    car_slugs:
-    - hyundai-staria
-    - mercedes-benz-vito
-    - toyota-alphard
-    price_from_gel: 200
+    car_slugs: []
     seats_range: 7-9
     luggage_range: 4-5
     clearance_range: 160-186
@@ -1311,11 +1307,7 @@ seo_categories:
       a: 1000 ₾؛ يُحجز على البطاقة عند الاستلام ويُحرَّر خلال 3 أيام عمل من الإرجاع، أو يُؤخذ نقدًا
         ويُعاد في الحال.
   data:
-    car_slugs:
-    - bmw-5-series
-    - mercedes-benz-e-class
-    - toyota-camry
-    price_from_gel: 210
+    car_slugs: []
     seats_range: '5'
     luggage_range: '3'
     clearance_range: 130-145
@@ -1536,10 +1528,7 @@ seo_categories:
       a: 800 ₾؛ يُحجز على البطاقة عند الاستلام ويُحرَّر خلال 3 أيام عمل من الإرجاع، أو يُؤخذ نقدًا
         ويُعاد في الحال.
   data:
-    car_slugs:
-    - ford-transit
-    - mercedes-benz-sprinter
-    price_from_gel: 185
+    car_slugs: []
     seats_range: '3'
     luggage_range: 11-14 m³
     clearance_range: 170-175
