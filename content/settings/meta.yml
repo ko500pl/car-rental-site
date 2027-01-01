@@ -2,7 +2,7 @@ ka:
   country: საქართველო
   payments: ნაღდი, Visa, Mastercard, საბანკო გადარიცხვა
   org_desc: >-
-    RentUp — ავტომობილების გაქირავების კომპანია საქართველოში. 17 ავტომობილი, დღიური, კვირეული
+    RentUp — ავტომობილების გაქირავების კომპანია საქართველოში. დღიური, კვირეული
     და თვიური გაქირავება, მიწოდება თბილისის, ქუთაისისა და ბათუმის აეროპორტებში, ფასში ჩართული CDW და TPL
     დაზღვევა და შეზღუდვის გარეშე გარბენი საქართველოს ტერიტორიაზე.
   software_subcat: ავტოპარკის მართვის სისტემა
@@ -21,25 +21,12 @@ ka:
   - ფოტოფიქსაცია მიღება-ჩაბარებისას
   - Excel-ში ექსპორტი და ავტომატური სარეზერვო ასლი
   - ქართული და ინგლისური ინტერფეისი, ოფლაინ რეჟიმი
-  offers:
-  - name: ეკონომ კლასი
-    price: '75'
-  - name: კროსოვერი / SUV
-    price: '130'
-  - name: ბიზნეს კლასი
-    price: '210'
-  - name: მაღალი გამავლობის 4x4
-    price: '240'
-  - name: მინივენი 7–9 ადგილი
-    price: '200'
-  - name: კომერციული ფურგონი
-    price: '185'
   llms_facts: []
 en:
   country: Georgia
   payments: Cash, Visa, Mastercard, bank transfer
   org_desc: >-
-    RentUp is a car rental company operating across Georgia. 17 vehicles, daily, weekly
+    RentUp is a car rental company operating across Georgia. Daily, weekly
     and monthly rentals, delivery to Tbilisi, Kutaisi and Batumi airports, CDW and TPL insurance included
     and unlimited mileage within Georgia.
   software_subcat: Fleet management system
@@ -58,26 +45,11 @@ en:
   - Photo documentation at handover and return
   - Excel export and automatic backups
   - Georgian and English interface, offline mode
-  offers:
-  - name: Economy class
-    price: '75'
-  - name: Crossover / SUV
-    price: '130'
-  - name: Business class
-    price: '210'
-  - name: Off-road 4x4
-    price: '240'
-  - name: Minivan, 7–9 seats
-    price: '200'
-  - name: Commercial van
-    price: '185'
   llms_facts:
   - - Business
     - Car rental company operating across Georgia (country)
   - - Founded
     - '2019'
-  - - Fleet size
-    - 17 vehicles in 6 categories
   - - Daily rate from
     - '{price:economy} GEL (~{usd:economy} USD) for economy class'
   - - Locations
@@ -111,7 +83,7 @@ ru:
   country: Грузия
   payments: Наличные, Visa, Mastercard, банковский перевод
   org_desc: >-
-    RentUp — компания по аренде автомобилей в Грузии. 17 машин, посуточная, недельная и помесячная
+    RentUp — компания по аренде автомобилей в Грузии. Посуточная, недельная и помесячная
     аренда, подача в аэропортах Тбилиси, Кутаиси и Батуми, страхование CDW и TPL включено и неограниченный
     пробег по территории Грузии.
   software_subcat: система управления автопарком
@@ -130,25 +102,12 @@ ru:
   - фотофиксация при выдаче и возврате
   - экспорт в Excel и автоматическое резервное копирование
   - грузинский и английский интерфейс, офлайн-режим
-  offers:
-  - name: эконом-класс
-    price: '75'
-  - name: кроссовер / SUV
-    price: '130'
-  - name: бизнес-класс
-    price: '210'
-  - name: внедорожник 4x4
-    price: '240'
-  - name: минивэн 7–9 мест
-    price: '200'
-  - name: коммерческий фургон
-    price: '185'
   llms_facts: []
 fa:
   country: گرجستان
   payments: نقدی، Visa، Mastercard، حوالهٔ بانکی
   org_desc: >-
-    RentUp شرکت اجارهٔ خودرو است که در سراسر گرجستان فعالیت می‌کند. 17 خودرو، اجارهٔ روزانه،
+    RentUp شرکت اجارهٔ خودرو است که در سراسر گرجستان فعالیت می‌کند. اجارهٔ روزانه،
     هفتگی و ماهانه، تحویل در فرودگاه‌های تفلیس، کوتایسی و باتومی، بیمهٔ CDW و TPL در قیمت و کیلومتر نامحدود در
     داخل گرجستان.
   software_subcat: سامانهٔ مدیریت ناوگان
@@ -167,25 +126,12 @@ fa:
   - مستندسازی عکسی هنگام تحویل و بازگرداندن خودرو
   - خروجی Excel و پشتیبان‌گیری خودکار
   - رابط کاربری گرجی و انگلیسی، حالت آفلاین
-  offers:
-  - name: کلاس اکونومی
-    price: '75'
-  - name: کراس‌اوور / SUV
-    price: '130'
-  - name: کلاس بیزنس
-    price: '210'
-  - name: آفرود 4x4
-    price: '240'
-  - name: مینی‌ون، 7–9 نفره
-    price: '200'
-  - name: ون باری
-    price: '185'
   llms_facts: []
 he:
   country: גאורגיה
   payments: מזומן, Visa, Mastercard, העברה בנקאית
   org_desc: >-
-    RentUp היא חברת השכרת רכב הפועלת בכל רחבי גאורגיה. 17 כלי רכב, השכרה יומית, שבועית וחודשית,
+    RentUp היא חברת השכרת רכב הפועלת בכל רחבי גאורגיה. השכרה יומית, שבועית וחודשית,
     מסירה בנמלי התעופה של טביליסי, קוטאיסי ובטומי, ביטוחי CDW ו-TPL כלולים וקילומטראז' ללא הגבלה בתחומי גאורגיה.
   software_subcat: מערכת לניהול צי רכב
   software_desc: >-
@@ -203,25 +149,12 @@ he:
   - תיעוד מצולם במסירה ובהחזרה
   - ייצוא ל-Excel וגיבויים אוטומטיים
   - ממשק בגאורגית ובאנגלית, מצב לא מקוון
-  offers:
-  - name: מחלקת אקונומי
-    price: '75'
-  - name: קרוסאובר / SUV
-    price: '130'
-  - name: מחלקת עסקים
-    price: '210'
-  - name: רכב שטח 4x4
-    price: '240'
-  - name: מיניוואן, 7–9 מקומות
-    price: '200'
-  - name: ואן מסחרי
-    price: '185'
   llms_facts: []
 ar:
   country: جورجيا
   payments: نقدًا، Visa، Mastercard، حوالة مصرفية
   org_desc: >-
-    RentUp شركة لتأجير السيارات تعمل في جميع أنحاء جورجيا. 17 سيارة، وتأجير يومي وأسبوعي
+    RentUp شركة لتأجير السيارات تعمل في جميع أنحاء جورجيا. تأجير يومي وأسبوعي
     وشهري، وتسليم في مطارات تبليسي وكوتايسي وباتومي، وتأمين CDW وTPL مشمول في السعر ومسافة غير محدودة داخل جورجيا.
   software_subcat: نظام إدارة الأسطول
   software_desc: >-
@@ -239,17 +172,4 @@ ar:
   - توثيق مصوّر عند التسليم والاستلام
   - تصدير إلى Excel ونسخ احتياطي تلقائي
   - واجهة بالجورجية والإنجليزية، ووضع دون اتصال
-  offers:
-  - name: الفئة الاقتصادية
-    price: '75'
-  - name: كروس أوفر / SUV
-    price: '130'
-  - name: فئة رجال الأعمال
-    price: '210'
-  - name: دفع رباعي 4x4
-    price: '240'
-  - name: ميني فان، 7–9 مقاعد
-    price: '200'
-  - name: فان تجاري
-    price: '185'
   llms_facts: []

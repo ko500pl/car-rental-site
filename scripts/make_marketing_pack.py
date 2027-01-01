@@ -84,11 +84,36 @@ def service_lines(policy: dict) -> list[str]:
     return [x for x in lines if x]
 
 
+def category_prices() -> dict:
+    """{category: lowest 1-6 day rate of its published cars} -- the figure
+    build.py prints for `{price:<category>}` in page text."""
+    low: dict = {}
+    for f in sorted(glob.glob(str(ROOT / "content/cars/*.yml"))):
+        d = yaml.safe_load(Path(f).read_text(encoding="utf-8")) or {}
+        if d.get("status") in (None, "published") and not d.get("draft"):
+            rate = int(float(str(d["price_1_6"]).replace(",", ".")))
+            low[d["category"]] = min(rate, low.get(d["category"], rate))
+    return low
+
+
+def fill_prices(text: str) -> str:
+    """The FAQ quotes prices as `{price:economy}` so they follow the car files;
+    a listing must carry the number. Anything this cannot fill stops the run --
+    a placeholder pasted into Google Maps is worse than no answer."""
+    low = category_prices()
+
+    def figure(match):
+        if match.group(1) != "price" or match.group(2) not in low:
+            raise ValueError(f"{match.group(0)}: cannot be filled for a map listing")
+        return str(low[match.group(2)])
+    return re.sub(r"\{(\w+):(\w+)\}", figure, text)
+
+
 def faq_items(faq: dict, lang: str, n: int) -> list[tuple[str, str]]:
     items = []
     for block in faq[lang].get("blocks", []):
         if block.get("type") == "faq":
-            items += [(i["q"], i["a"]) for i in block.get("items", [])]
+            items += [(i["q"], fill_prices(i["a"])) for i in block.get("items", [])]
     return items[:n]
 
 

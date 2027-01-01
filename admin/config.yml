@@ -685,13 +685,6 @@ collections:
           - {label: "პროგრამის შეთავაზება", name: software_offer, widget: string, i18n: true}
           - {label: "პროგრამის ფუნქციები", name: software_features, widget: list, i18n: true,
              field: {label: "ფუნქცია", name: f, widget: string}}
-          - label: "ტარიფები schema.org-ისთვის"
-            name: offers
-            widget: list
-            i18n: true
-            fields:
-              - {label: "დასახელება", name: name, widget: string}
-              - {label: "ფასი, ₾", name: price, widget: string}
           - label: "ფაქტები AI-ძიებისთვის (მხოლოდ ინგლისური)"
             name: llms_facts
             widget: list

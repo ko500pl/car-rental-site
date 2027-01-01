@@ -491,10 +491,14 @@ def _span(values):
 
 
 def _lowest(cat, band="p1"):
-    """Lowest daily rate in a category; of the whole fleet if it has no cars,
-    so a page that names the category still builds."""
+    """Lowest daily rate in a category, or None when it has no car.
+
+    It used to fall back to the cheapest car of the whole fleet "so a page that
+    names the category still builds" -- and the fleet page then advertised
+    commercial vans "from 70 ₾" on the strength of a Corolla. A price is only
+    ever quoted for a category that has a car to rent at that price."""
     rates = [CAR_PRICES[s][band] for s, c in CARS.items() if c["category"] == cat]
-    return int(min(rates or [p[band] for p in CAR_PRICES.values()]))
+    return int(min(rates)) if rates else None
 
 
 def category_rows(source, lang):
@@ -531,18 +535,47 @@ def category_rows(source, lang):
     return rows
 
 
+_CATEGORY_FIGURE = re.compile(r"\{(price|usd):(\w+)\}")
+
+
 def _category_figure(match):
     low = _lowest(match.group(2))
+    if low is None:
+        # Printing another category's price here is the silent, wrong number
+        # this rule exists to prevent; the text has to stop quoting it.
+        raise ValueError(f"{match.group(0)}: no car in category {match.group(2)!r} -- "
+                         f"the text quotes a price nobody can rent at")
     return str(low if match.group(1) == "price" else gel_to_usd(low))
+
+
+def _quotes_empty_category(text):
+    return any(_lowest(cat) is None for _kind, cat in _CATEGORY_FIGURE.findall(str(text)))
+
+
+def drop_empty_category_sections(blocks):
+    """A page section -- an `h2` and everything up to the next one -- whose
+    heading quotes `{price:<category>}` for a category with no car is left out
+    whole: heading, description and the (empty) grid. "Business class — from
+    N ₾" above nothing is worse than no heading, and there is no N to print.
+    A car published live under that category lands in the "More cars" grid."""
+    out, skip = [], False
+    for b in blocks:
+        if isinstance(b, dict) and b.get("type") == "h2":
+            skip = _quotes_empty_category(b.get("text", ""))
+        if not skip:
+            out.append(b)
+    return out
 
 
 def fill_category_figures(node, lang):
     if isinstance(node, str):
-        return re.sub(r"\{(price|usd):(\w+)\}", _category_figure, node)
+        return _CATEGORY_FIGURE.sub(_category_figure, node)
     if isinstance(node, list):
         return [fill_category_figures(v, lang) for v in node]
     if isinstance(node, dict):
-        out = {k: fill_category_figures(v, lang) for k, v in node.items()}
+        out = {k: fill_category_figures(drop_empty_category_sections(v) if k == "blocks"
+                                        and isinstance(v, list) else v, lang)
+               for k, v in node.items()}
         if node.get("type") == "table" and node.get("source"):
             out["rows"] = category_rows(node["source"], lang)
             # The dollar column names the National Bank only when the rate is the bank's.
@@ -1133,14 +1166,18 @@ def software_node(lang):
 
 
 def offer_catalog(lang):
+    """One offer per category that has a car, at that category's lowest daily
+    rate -- read from the car files. The list used to be typed into meta.yml
+    and went on quoting six categories after four of them had no car."""
+    items = [(cat[lang], _lowest(cat["key"])) for cat in CATS]
     return {"@type": "OfferCatalog", "name": PAGES["pricing"][lang]["title"],
             "itemListElement": [{
                 "@type": "Offer",
-                "itemOffered": {"@type": "Service", "serviceType": o["name"],
+                "itemOffered": {"@type": "Service", "serviceType": name,
                                 "provider": {"@id": SITE_URL + "/#organization"}},
-                "priceSpecification": {"@type": "UnitPriceSpecification", "price": o["price"],
-                                       "priceCurrency": "GEL", "unitCode": "DAY"},
-                "availability": "https://schema.org/InStock"} for o in META[lang]["offers"]]}
+                "priceSpecification": {"@type": "UnitPriceSpecification", "price": str(price),
+                                       "priceCurrency": "GEL", "unitCode": "DAY"}}
+                for name, price in items if price is not None]}
 
 
 def car_node(slug, c, lang):
@@ -1948,7 +1985,10 @@ def render_static_page(lang, page):
             "about": "about", "contact": "contact", "community": "community",
             "software": "software"}.get(page)
     if _tpl:
-        _st, _sd = seo_meta(_tpl, lang, count=len(CARS))
+        # `{price}`: the cheapest economy car, from its own file -- the number
+        # used to be typed into every description and outlived the car.
+        _st, _sd = seo_meta(_tpl, lang, count=len(CARS),
+                            price=cheapest_price("economy") or _fleet_price_low())
         if _st:
             p = dict(p); p["title"] = _st; p["desc"] = _sd or p["desc"]
     head = head_html(lang, page, p["title"], p["desc"], p.get("keywords", ""),
@@ -2838,10 +2878,12 @@ def counts_sub(s):
     """{attractions} / {regions} / {routes} — რიცხვები არასდროს ძველდება."""
     if not isinstance(s, str):
         return s
+    # No `{cars}`: the files in content/cars are not the fleet -- most of it is
+    # published from the phone and drawn in the browser -- so their count
+    # ("a fleet of 2 cars") is not a number any page may state.
     return (s.replace("{attractions}", str(len(ATTRACTIONS)))
              .replace("{regions}", str(len(REGIONS)))
-             .replace("{routes}", str(len(ROUTES)))
-             .replace("{cars}", str(len(CARS))))
+             .replace("{routes}", str(len(ROUTES))))
 
 
 def _counts_deep(node):
@@ -3061,10 +3103,12 @@ def cheapest_price(cat):
     # Every category prices itself. The old map sent business, minivan and
     # van to the economy rate, so their cards advertised "from 75 ₾" for a
     # 210 ₾ Camry.
+    #
+    # A category with no car has no price: None, never another category's
+    # rate. The fallback to the whole fleet printed "Off-road 4x4 — from 70 ₾"
+    # (a Corolla) on every Svaneti and Tusheti page.
     ps = [int(c["price_1_6"]) for c in CARS.values() if c["category"] == cat]
-    if not ps:
-        ps = [int(c["price_1_6"]) for c in CARS.values()]
-    return min(ps) if ps else 0
+    return min(ps) if ps else None
 
 
 def wa_link(lang, text=""):
@@ -3091,8 +3135,8 @@ def rent_box(lang, a):
         f'<aside class="rentbox">'
         f'<h3>{E(r["title"])}</h3>'
         f'<p>{E(r["text"].format(cat=cat, road=road))}</p>'
-        f'<div class="rentrow"><span>{E(r["per_day"].format(cat=cat))}</span>'
-        f'<b>{E(r["from"])} {day} ₾</b></div>'
+        + (f'<div class="rentrow"><span>{E(r["per_day"].format(cat=cat))}</span>'
+           f'<b>{E(r["from"])} {day} ₾</b></div>' if day is not None else "") +
         f'<div class="rentrow"><span>{E(r["fuel"])}</span>'
         f'<b>{E(r["approx"])}{fuel} ₾</b></div>'
         f'<a class="btn" dir="ltr" href="tel:{SITE["phone_e164"]}">{E(SITE["phone"])}</a>'
@@ -4430,6 +4474,53 @@ def _seo_cats():
     return {c["key"]: c for c in (SEO_CATEGORIES.get("seo_categories") or [])}
 
 
+def current_price_rows(rows):
+    """The rows of a hand-typed price table that still describe a car on the
+    site: the car exists and its three rates are the ones in its file. A row
+    copied from a car that was since removed or re-priced is not evidence."""
+    out = []
+    for r in rows or []:
+        c = CARS.get(r.get("car_slug"))
+        if c and all(_price(c.get(k), None) == _price(r.get(k), None)
+                     for k in ("price_1_6", "price_7_29", "price_30")):
+            out.append(r)
+    return out
+
+
+def rental_cat_built(cat, lang=ROOT_LANG):
+    """Is /car-rental/<category>/ a real page in this build?"""
+    c = _seo_cats().get(cat) or {}
+    return bool(c.get(lang)) and rental_quality_ok("category", c)
+
+
+def rental_cat_href(lang, cat):
+    """Where "the cars of this class" leads: its own page when the build has
+    one, the fleet page -- where the live fleet is listed -- when it has not.
+    Every in-site link to a category goes through here, so a category page
+    that fails the quality gate never leaves a dead link behind."""
+    return (rental_cat_url(lang, cat, False) if rental_cat_built(cat, lang)
+            else page_url(lang, "fleet", False))
+
+
+def category_offer(lang, cat):
+    """(href, label, price) for a "best car for this trip" link.
+
+    The category page when it is built, the fleet page when it is not; the
+    price only when the category has a car to rent at that price."""
+    price = cheapest_price(cat)
+    label = cat_label(cat, lang)
+    if price is not None:
+        label += " — " + price_from_text(lang, price)
+    return rental_cat_href(lang, cat), label, price
+
+
+def category_card(lang, cat):
+    href, _label, price = category_offer(lang, cat)
+    return (f'<div class="card"><h3><a href="{href}">{E(cat_label(cat, lang))}</a></h3>'
+            + (f'<span class="price">{E(price_from_text(lang, price))}</span>' if price is not None else "")
+            + '</div>')
+
+
 def rental_quality_ok(kind, payload):
     """Content quality gate — a generated page is only indexable when it
     carries enough genuine data (docs/seo/SEO_VALIDATION.md)."""
@@ -4440,7 +4531,10 @@ def rental_quality_ok(kind, payload):
                 and len(d.get("nearest_attraction_slugs") or []) >= 3)
     if kind == "category":
         d = payload.get("data") or {}
-        return len(d.get("car_slugs") or []) >= 2
+        # Only cars that have a page count. The list is typed by hand, and a
+        # slug whose car file is gone kept the page alive with an empty grid
+        # under a text about models nobody could rent.
+        return len([s for s in (d.get("car_slugs") or []) if s in CARS]) >= 2
     if kind == "duration":
         # A duration page earns its place on the price table: without real
         # per-category rates it is just a claim that renting longer is cheaper.
@@ -4452,7 +4546,7 @@ def rental_quality_ok(kind, payload):
                     and all(len((payload.get(l) or {}).get("good_to_know") or []) >= 5
                             and (payload.get(l) or {}).get("pickup")
                             for l in LANGS))
-        return (len(d.get("price_table") or []) >= 3
+        return (len(current_price_rows(d.get("price_table"))) >= 3
                 and len(d.get("category_keys") or []) >= 3)
     return True
 
@@ -4629,10 +4723,10 @@ def attraction_links_block(lang, slug, a):
     cat = a.get("car_category") or "economy"
     road = a.get("road") or "paved"
     if cat in {c["key"] for c in CATS}:
+        href, label, _price = category_offer(lang, cat)
         out += _sec(su("best_car_for_trip", lang),
                     f'<div class="article"><p>{E(su("road", lang, road))}</p>'
-                    f'<p><a class="btn ghost" href="{rental_cat_url(lang, cat, False)}">'
-                    f'{E(cat_label(cat, lang))} — {E(price_from_text(lang, cheapest_price(cat)))}</a></p></div>', alt=True)
+                    f'<p><a class="btn ghost" href="{href}">{E(label)}</a></p></div>', alt=True)
     out += guide_links_block(lang, guides_for_place(a))
     out += pickup_link_block(lang, a.get("lat"), a.get("lon"))
     return out
@@ -4641,10 +4735,9 @@ def attraction_links_block(lang, slug, a):
 def route_links_block(lang, slug, r):
     """Recommended vehicle + open-in-planner + itineraries that include it."""
     cat = r.get("car_category") or "economy"
+    href, label, _price = category_offer(lang, cat)
     out = _sec(su("best_car_for_trip", lang),
-               f'<div class="article"><p><a class="btn ghost" '
-               f'href="{rental_cat_url(lang, cat, False)}">{E(cat_label(cat, lang))} — '
-               f'{E(price_from_text(lang, cheapest_price(cat)))}</a></p></div>')
+               f'<div class="article"><p><a class="btn ghost" href="{href}">{E(label)}</a></p></div>')
     # The specific cars in that class, not just the class page — a visitor
     # deciding on a route wants to see the actual vehicle.
     cars_in_cat = [s for s, c in CARS.items() if c.get("category") == cat][:3]
@@ -4750,8 +4843,8 @@ def render_car_rental_hub(lang):
         f'<div class="card"><h3><a href="{rental_cat_url(lang, k, False)}">'
         f'{E((cats[k].get(lang) or {}).get("h1", cat_label(k, lang)))}</a></h3>'
         f'<p>{E((cats[k].get(lang) or {}).get("lead", ""))}</p>'
-        f'<span class="price">{E(price_from_text(lang, cats[k]["data"].get("price_from_gel", cheapest_price(k))))}</span></div>'
-        for k in order if rental_quality_ok("category", cats[k]))
+        f'<span class="price">{E(price_from_text(lang, cheapest_price(k)))}</span></div>'
+        for k in order if rental_cat_built(k, lang))
     loc_links = "".join(
         f'<li><a href="{rental_place_url(lang, k, False)}">'
         f'{E(((SEO_CAR_RENTAL.get("locations") or {}).get(k, {}).get(lang) or {}).get("h1", k))}</a></li>'
@@ -4799,8 +4892,9 @@ def render_car_rental_hub(lang):
         f'<p class="lead">{E(h.get("lead", ""))}</p></div></section>'
         + (f'<section class="sec"><div class="wrap">{keyfacts_html(lang, h.get("answer"))}</div></section>'
            if h.get("answer") else "")
-        + _sec(su("cars_in_category", lang) or u["nav"]["fleet"],
-               f'<div class="cards">{cat_cards}</div>')
+        # No category page in this build -> no heading over an empty grid.
+        + (_sec(su("cars_in_category", lang) or u["nav"]["fleet"],
+                f'<div class="cards">{cat_cards}</div>') if cat_cards else "")
         + _sec(su("pickup_locations", lang), f'<ul class="linklist">{loc_links}</ul>', alt=True)
         + _sec(u["nav"]["fleet"], f'<div class="cards">{fleet_preview}</div>'
                f'<p><a class="btn ghost" href="{page_url(lang, "fleet", False)}">'
@@ -4812,7 +4906,7 @@ def render_car_rental_hub(lang):
         + (_sec("FAQ", f'<div class="faq">{_faq_html(h.get("faq"))}</div>', alt=True)
            if h.get("faq") else "")
     )
-    _tt, _td = seo_meta("car_rental_hub", lang, count=len(CARS), price=cheapest_price("economy"))
+    _tt, _td = seo_meta("car_rental_hub", lang, count=len(CARS), price=cheapest_price("economy") or _fleet_price_low())
     title = h.get("meta_title") or _tt or f'{h.get("h1", "")} | {BRAND}'
     desc = h.get("meta_description") or _td or ""
     title = _trim_title(title)
@@ -4820,13 +4914,15 @@ def render_car_rental_hub(lang):
     graph = [org_node(lang), website_node(lang),
              {"@type": "WebPage", "@id": url + "#webpage", "url": url,
               "name": title, "description": desc, "inLanguage": lang},
-             {"@type": "ItemList", "name": h.get("h1", ""),
-              "itemListElement": [
-                  {"@type": "ListItem", "position": i + 1, "url": rental_cat_url(lang, k),
-                   "name": (cats[k].get(lang) or {}).get("h1", k)}
-                  for i, k in enumerate(order)]},
+             ({"@type": "ItemList", "name": h.get("h1", ""),
+               "itemListElement": [
+                   {"@type": "ListItem", "position": i + 1, "url": rental_cat_url(lang, k),
+                    "name": (cats[k].get(lang) or {}).get("h1", k)}
+                   for i, k in enumerate(k for k in order if rental_cat_built(k, lang))]}
+              if cat_cards else None),
              crumbs_node(lang, [(u["nav"]["index"], page_url(lang, "index")),
                                 (h.get("h1", "Car rental"), url)])]
+    graph = [n for n in graph if n]
     _fq = faq_items_node(h.get("faq"))
     if _fq:
         graph.append(_fq)
@@ -4849,11 +4945,7 @@ def render_rental_location(lang, key):
     place = PLACE_BY_KEY.get(key, {})
     hub_h1 = ((SEO_CAR_RENTAL.get("hub") or {}).get(lang) or {}).get("h1", "Car rental")
     gtk = "".join(f"<li>{E(x)}</li>" for x in (L.get("good_to_know") or []))
-    cat_cards = "".join(
-        f'<div class="card"><h3><a href="{rental_cat_url(lang, k, False)}">'
-        f'{E(cat_label(k, lang))}</a></h3>'
-        f'<span class="price">{E(price_from_text(lang, cheapest_price(k)))}</span></div>'
-        for k in (d.get("category_keys") or []))
+    cat_cards = "".join(category_card(lang, k) for k in (d.get("category_keys") or []))
     # The airport template already says "Airport"; feed the bare city name so we
     # never render "Tbilisi Airport Airport Car Rental".
     _city_key = key.replace("-airport", "")
@@ -4929,7 +5021,7 @@ def _duration_price_table(lang, rows):
             f'<th>{E(su("dur_you_save", lang))}</th>'
             f'<th>{E(su("deposit", lang))}</th></tr>')
     body = "".join(
-        f'<tr><td><a href="{rental_cat_url(lang, r["category"], False)}">'
+        f'<tr><td><a href="{rental_cat_href(lang, r["category"])}">'
         f'{E(cat_label(r["category"], lang))}</a></td>'
         f'<td>{r["price_30"]} {E(gel)}/{E(day)}</td>'
         f'<td>{r["thirty_days_gel"]} {E(gel)}</td>'
@@ -4965,19 +5057,16 @@ def render_rental_duration(lang, key):
         f'{E((((SEO_CAR_RENTAL.get("locations") or {}).get(k) or {}).get(lang) or {}).get("h1", k))}</a></li>'
         for k in (d.get("location_keys") or [])
         if k in RENTAL_PLACES and rental_quality_ok("location", (SEO_CAR_RENTAL.get("locations") or {}).get(k, {})))
-    cat_cards = "".join(
-        f'<div class="card"><h3><a href="{rental_cat_url(lang, k, False)}">'
-        f'{E(cat_label(k, lang))}</a></h3>'
-        f'<span class="price">{E(price_from_text(lang, cheapest_price(k)))}</span></div>'
-        for k in (d.get("category_keys") or []) if k in {c["key"] for c in CATS})
+    cat_cards = "".join(category_card(lang, k) for k in (d.get("category_keys") or [])
+                        if k in {c["key"] for c in CATS})
     body = (
         f'<section class="page-head"><div class="wrap"><h1>{E(L.get("h1", ""))}</h1>'
         f'<p class="lead">{E(L.get("lead", ""))}</p></div></section>'
         + (f'<section class="sec"><div class="wrap">{keyfacts_html(lang, L.get("answer"))}</div></section>'
            if L.get("answer") else "")
         + (_sec(su("dur_what_it_costs", lang) or su("price_from", lang),
-                _duration_price_table(lang, d.get("price_table")))
-           if d.get("price_table") else "")
+                _duration_price_table(lang, current_price_rows(d.get("price_table"))))
+           if current_price_rows(d.get("price_table")) else "")
         + (_sec(su("dur_how_it_works", lang) or su("pickup_locations", lang),
                 f'<div class="article"><p>{E(L.get("pickup", ""))}</p></div>'
                 + (f'<ul class="linklist">{locs}</ul>' if locs else ""))
@@ -5007,7 +5096,7 @@ def render_rental_duration(lang, key):
     title = _trim_title(L.get("meta_title") or f'{L.get("h1", "")} | {BRAND}')
     desc = L.get("meta_description", "")
     url = rental_duration_url(lang, key)
-    rows = [r for r in (d.get("price_table") or []) if r.get("price_30")]
+    rows = [r for r in current_price_rows(d.get("price_table")) if r.get("price_30")]
     svc_node = {"@type": "Service", "@id": url + "#service", "name": L.get("h1", ""),
                 "description": desc, "url": url,
                 "serviceType": su("car_rental", lang) or "Car rental",
@@ -5072,8 +5161,8 @@ def render_rental_category(lang, key):
     )
     title, desc = seo_meta("car_rental_category", lang,
                            category=cat_label(key, lang), name=cat_label(key, lang),
-                           count=len(d.get("car_slugs") or []),
-                           price=d.get("price_from_gel", cheapest_price(key)))
+                           count=len([s for s in (d.get("car_slugs") or []) if s in CARS]),
+                           price=cheapest_price(key))
     title = L.get("meta_title") or title or f'{L.get("h1", "")} | {BRAND}'
     desc = L.get("meta_description") or desc or ""
     title = _trim_title(title)
@@ -5081,7 +5170,7 @@ def render_rental_category(lang, key):
     graph = [org_node(lang), website_node(lang),
              {"@type": "WebPage", "@id": url + "#webpage", "url": url,
               "name": title, "description": desc, "inLanguage": lang},
-             {"@type": "ItemList", "numberOfItems": len(d.get("car_slugs") or []),
+             {"@type": "ItemList", "numberOfItems": len([s for s in (d.get("car_slugs") or []) if s in CARS]),
               "itemListElement": [
                   {"@type": "ListItem", "position": i + 1, "url": car_url(lang, s),
                    "name": CARS[s][lang]["name"]}
@@ -5201,7 +5290,7 @@ def render_itinerary(lang, slug, it):
           f'<h2>{E(su("customize_this_trip", lang))}</h2><div class="row">'
           f'<a class="btn" href="{page_url(lang, "map", False)}#trip='
           f'{tour_hash}">{E(su("open_in_planner", lang))}</a>'
-          f'<a class="btn ghost" href="{rental_cat_url(lang, it.get("car_category", "economy"), False)}">'
+          f'<a class="btn ghost" href="{rental_cat_href(lang, it.get("car_category", "economy"))}">'
           f'{E(su("rent_car_for_trip", lang))}</a></div></div></div></section>'
     )
     title, desc = seo_meta("itinerary", lang, days=it["days"], km=it["total_km"],
@@ -5265,10 +5354,9 @@ def _guide_related(lang, g):
                     f'<ul class="linklist">{_attr_links(lang, at, 8)}</ul>', alt=True)
     cat = g.get("car_category")
     if cat and cat in {c["key"] for c in CATS}:
+        href, label, _price = category_offer(lang, cat)
         out += _sec(su("best_car_for_trip", lang),
-                    f'<div class="article"><p><a class="btn ghost" '
-                    f'href="{rental_cat_url(lang, cat, False)}">{E(cat_label(cat, lang))} — '
-                    f'{E(price_from_text(lang, cheapest_price(cat)))}</a></p></div>')
+                    f'<div class="article"><p><a class="btn ghost" href="{href}">{E(label)}</a></p></div>')
     return out
 
 
@@ -5611,7 +5699,7 @@ def render_routes_hub(lang):
         f'<td>{r["days"]} {E(tu(lang, "days"))}</td>'
         f'<td>{r["distance_km"]} {E(tu(lang, "km"))}</td>'
         f'<td>{E(r["drive_time_total"])}</td>'
-        f'<td><a href="{rental_cat_url(lang, r.get("car_category", "economy"), False)}">'
+        f'<td><a href="{rental_cat_href(lang, r.get("car_category", "economy"))}">'
         f'{E(car_cat_label(r.get("car_category", "economy"), lang))}</a></td></tr>'
         for sl, r in rows)
     head_row = (f'<tr><th>{E(hub_h1)}</th><th>{E(tu(lang, "days"))}</th>'
@@ -5786,7 +5874,7 @@ def render_day_trip(lang):
         # Every fleet category, not just the three the road model recommends:
         # a large group is sent to the minivan, and it must be named in the
         # visitor's own language rather than shown as the raw key.
-        "car_urls": {c: rental_cat_url(lang, c, False) for c in SEO_CATEGORY_ORDER},
+        "car_urls": {c: rental_cat_href(lang, c) for c in SEO_CATEGORY_ORDER},
         "car_names": {c: cat_label(c, lang) for c in SEO_CATEGORY_ORDER},
     }
     js = (f'\n<script src="{TRAVEL_ASSET[lang]}"></script>'
@@ -6785,6 +6873,38 @@ def redirect_stub(lang, target, canonical):
             f'<script>location.replace({J(path)}+location.search+{hash_js})</script></html>')
 
 
+# Car pages that were published and then taken off the site. The fifteen
+# below were demonstration cars -- invented models, specifications and prices --
+# removed on 2027-01-01 when the owner asked for his real fleet only. Their
+# addresses are in search indexes, ads and old messages, and GitHub Pages
+# answers a missing file with a 404, so each keeps a stub that forwards to the
+# fleet page. A slug that gets a car file again is simply built as a page.
+RETIRED_CAR_SLUGS = (
+    "bmw-5-series", "ford-transit", "hyundai-elantra", "hyundai-staria",
+    "mercedes-benz-e-class", "mercedes-benz-sprinter", "mercedes-benz-vito",
+    "mitsubishi-delica-d-5", "mitsubishi-outlander", "mitsubishi-pajero",
+    "toyota-alphard", "toyota-camry", "toyota-land-cruiser-prado", "toyota-prius",
+    "toyota-rav4",
+)
+
+
+def withdrawn_redirects(lang):
+    """[(path of a page this build no longer makes, where it forwards to)].
+
+    Three kinds, all of which had a real page once: a retired car, a
+    /car-rental/<category>/ page and a /car-rental/<duration>/ page that no
+    longer pass the quality gate (`rental_quality_ok`). The first two forward
+    to the fleet page, the third to the rental hub."""
+    fleet = page_url(lang, "fleet", False)
+    out = [(car_url(lang, s, False), fleet) for s in RETIRED_CAR_SLUGS if s not in CARS_ALL]
+    out += [(rental_cat_url(lang, k, False), fleet) for k in SEO_CATEGORY_ORDER
+            if k in _seo_cats() and not rental_cat_built(k, lang)]
+    out += [(rental_duration_url(lang, k, False), rental_hub_url(lang, False))
+            for k, dur in (SEO_CAR_RENTAL.get("durations") or {}).items()
+            if not (dur.get(lang) and rental_quality_ok("duration", dur))]
+    return out
+
+
 def _legacy_en_redirects(out):
     """The previous site served English under /en/. Bing still lists
     /en/about, /en/fleet and friends, and every one of them now 404s — so
@@ -6901,7 +7021,7 @@ def main():
     if os.path.exists(fav):
         shutil.copy2(fav, os.path.join(out, "favicon.svg"))
 
-    n = 0
+    n = stubs = 0
     for lang in LANGS:
         for page in PAGE_ORDER:
             rel = page_url(lang, page, False).lstrip("/")
@@ -7016,6 +7136,11 @@ def main():
             write(os.path.join(out, post_url(lang, slug, False).lstrip("/"), "index.html"),
                   render_post(lang, slug, p))
             n += 1
+        # Addresses of pages that were withdrawn: forward, never 404.
+        for _path, _target in withdrawn_redirects(lang):
+            write(os.path.join(out, _path.lstrip("/"), "index.html"),
+                  redirect_stub(lang, _target, SITE_URL + _target))
+            stubs += 1
 
     for lang in LANGS:
         write(os.path.join(out, "data", f"points-{lang}.json"),
@@ -7042,6 +7167,7 @@ def main():
     _inkey = str(SITE.get("indexnow_key", "")).strip()
     if _inkey:
         write(os.path.join(out, f"{_inkey}.txt"), _inkey)
+    print(f"  {stubs} redirects from withdrawn car and car-rental pages")
     _legacy_en_redirects(out)
     write_service_worker(out)
 

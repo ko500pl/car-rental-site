@@ -603,6 +603,16 @@ def _match_guard(pattern: str, all_paths: Set[str]) -> Set[str]:
     return matches
 
 
+def is_forwarding_stub(page: PageData) -> bool:
+    """A withdrawn address that forwards to another page: noindex, and its one
+    canonical names that other page (build.py `redirect_stub`). GitHub Pages
+    cannot send a 301, so a car or /car-rental/ page that is no longer built
+    leaves one of these behind instead of a 404. A real page that was marked
+    noindex by mistake still points its canonical at itself."""
+    return (is_noindex(page.robots) and len(page.canonical_urls) == 1
+            and page.canonical_urls[0] != ORIGIN + page.path)
+
+
 def _check_guard_lists(pages: Dict[str, PageData], config: AuditConfig, report: Report) -> None:
     all_paths = set(pages.keys())
 
@@ -611,12 +621,18 @@ def _check_guard_lists(pages: Dict[str, PageData], config: AuditConfig, report: 
         if not matches:
             report.add(CHECK_GUARD_INDEXABLE, INFO, f"pattern {pattern!r} matches no pages yet (not built) — skipped")
             continue
+        stubs = 0
         for path in sorted(matches):
-            if is_noindex(pages[path].robots):
+            if is_forwarding_stub(pages[path]):
+                stubs += 1
+            elif is_noindex(pages[path].robots):
                 report.add(
                     CHECK_GUARD_INDEXABLE, ERROR,
                     f"must be indexable per guard list ({pattern!r}) but is noindex", path,
                 )
+        if stubs:
+            report.add(CHECK_GUARD_INDEXABLE, INFO,
+                       f"pattern {pattern!r}: {stubs} withdrawn address(es) forward to another page — not pages")
 
     for pattern in config.must_be_noindex:
         matches = _match_guard(pattern, all_paths)
