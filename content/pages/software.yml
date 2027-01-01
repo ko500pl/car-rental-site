@@ -8,7 +8,7 @@ ka:
     სისტემა, rent a car crm
   h1: RentUp Manager — ავტოპარკის მართვის სისტემა
   lead: >-
-    RentUp Manager არის აპლიკაცია, რომლითაც ჩვენ თვითონ ვმართავთ 17-ავტომობილიან პარკს. იგივე სისტემა ხელმისაწვდომია
+    RentUp Manager არის აპლიკაცია, რომლითაც ჩვენ თვითონ ვმართავთ ჩვენს ავტოპარკს. იგივე სისტემა ხელმისაწვდომია
     სხვა გაქირავების კომპანიებისთვის — მცირე, 5-მანქანიანი ბიზნესიდან რამდენიმე ასეულამდე.
   blocks:
   - type: h2
@@ -151,7 +151,7 @@ en:
     rent a car crm
   h1: RentUp Manager — fleet management system
   lead: >-
-    RentUp Manager is the app we use ourselves to run a 17-vehicle fleet. The same system is available to
+    RentUp Manager is the app we use ourselves to run our own fleet. The same system is available to
     other rental companies — from a small five-car operation up to a few hundred vehicles.
   blocks:
   - type: h2
@@ -293,7 +293,7 @@ ru:
     rent a car crm
   h1: RentUp Manager — система управления автопарком
   lead: >-
-    RentUp Manager — приложение, с помощью которого мы сами управляем парком из 17 автомобилей. Эта же система
+    RentUp Manager — приложение, с помощью которого мы сами управляем своим автопарком. Эта же система
     доступна другим прокатным компаниям — от маленького бизнеса на 5 машин до парков в несколько сотен.
   blocks:
   - type: h2
@@ -437,7 +437,7 @@ fa:
     CRM اجاره خودرو
   h1: RentUp Manager — سامانهٔ مدیریت ناوگان
   lead: >-
-    RentUp Manager همان اپلیکیشنی است که خودمان برای ادارهٔ ناوگانی 17 خودرویی به کار می‌بریم. همین سامانه
+    RentUp Manager همان اپلیکیشنی است که خودمان برای ادارهٔ ناوگان خودمان به کار می‌بریم. همین سامانه
     در اختیار دیگر شرکت‌های اجاره نیز هست — از یک کسب‌وکار کوچک پنج‌خودرویی تا چند صد خودرو.
   blocks:
   - type: h2
@@ -580,7 +580,7 @@ he:
     רכב
   h1: RentUp Manager — מערכת לניהול צי
   lead: >-
-    RentUp Manager היא האפליקציה שאנחנו עצמנו מנהלים בעזרתה צי של 17 רכבים. אותה מערכת זמינה גם לחברות השכרה
+    RentUp Manager היא האפליקציה שאנחנו עצמנו מנהלים בעזרתה את הצי שלנו. אותה מערכת זמינה גם לחברות השכרה
     אחרות — מעסק קטן של חמישה רכבים ועד כמה מאות רכבים.
   blocks:
   - type: h2
@@ -711,7 +711,7 @@ ar:
     CRM تأجير السيارات
   h1: RentUp Manager — نظام إدارة الأسطول
   lead: >-
-    RentUp Manager هو التطبيق الذي نستخدمه بأنفسنا لإدارة أسطول من 17 سيارة. والنظام نفسه متاح لشركات التأجير
+    RentUp Manager هو التطبيق الذي نستخدمه بأنفسنا لإدارة أسطولنا. والنظام نفسه متاح لشركات التأجير
     الأخرى — من نشاط صغير بخمس سيارات وحتى بضع مئات من السيارات.
   blocks:
   - type: h2
