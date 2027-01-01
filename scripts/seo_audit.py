@@ -59,12 +59,12 @@ DEFAULT_MUST_BE_INDEXABLE: Tuple[str, ...] = (
     "/car-rental/*", "/routes/*", "/attractions/*", "/itineraries/*",
 )
 DEFAULT_MUST_BE_NOINDEX: Tuple[str, ...] = (
-    "/trip/", "/account/", "/app/", "/admin/*", "/pricing/",
+    "/trip/", "/account/", "/app/", "/admin/*", "/agent/", "/pricing/",
 )
 
 # Pages exempt from "exactly one canonical" (#1): disallowed-by-robots or
 # app-shell pages that are never meant to be crawled/indexed at all.
-DEFAULT_CANONICAL_EXEMPT_PREFIXES: Tuple[str, ...] = ("/admin/",)
+DEFAULT_CANONICAL_EXEMPT_PREFIXES: Tuple[str, ...] = ("/admin/", "/agent/")
 DEFAULT_CANONICAL_EXEMPT_PATHS: Tuple[str, ...] = ("/404.html", "/app/")
 
 MAX_TITLE_CHARS = 70

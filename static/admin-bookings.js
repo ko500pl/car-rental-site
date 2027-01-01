@@ -32,7 +32,7 @@
 (function () {
   'use strict';
 
-  var C = window.FH_ADMIN || {};
+  var C = window.FH_ADMIN || {}, M = window.FH_AGENT_MATH, R = window.FH_RATES;
   var esc = C.esc || function (v) { return String(v == null ? '' : v); };
   var MONTHS = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
   var STATUS = { pending: 'ახალი', confirmed: 'დადასტურებული', cancelled: 'გაუქმებული', completed: 'დასრულებული' };
@@ -91,12 +91,21 @@
   }
   function gel(v) { return Math.round(Number(v) || 0) + ' ₾'; }
 
+  /* მანქანის დღევანდელი უმცირესი ტარიფი (admin-rates.js). თუ ის სკრიპტი ან `fleet` ვერ
+     ჩაიტვირთა, გვერდი ძველებურად ჩაშენებულ ტარიფებს ადარებს. */
+  var prices = null;
+  function setPrices(docs, failed) {
+    var built = (window.FH_ADMIN_CFG || {}).rates || {};
+    try { prices = R.make((window.FH_ADMIN_CFG || {}).tiers || built, docs, failed); } catch (e) { prices = { state: 'failed', least: function (slug) { return Number(Object.prototype.hasOwnProperty.call(built, slug) && built[slug]) || 0; }, tier: function () { return 0; } }; }
+  }
+  setPrices(null);
+
   /* ფასი კლიენტის ბრაუზერიდან მოდის და წესები მხოლოდ ტიპსა და ჭერს ამოწმებს.
-     build-ის უმცირეს დღიურ ტარიფზე იაფი მოთხოვნა ყალბი შეიძლება იყოს (ან პატრონმა
+     უმცირეს დღიურ ტარიფზე იაფი მოთხოვნა ყალბი შეიძლება იყოს (ან პატრონმა
      თვითონ დაუწია ფასს პანელში) — ამიტომ ეს მხოლოდ შენიშვნაა. */
-  var LOW = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ';
+  var LOW = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ (შედარება დღევანდელ ფასთანაა, მოთხოვნის მერე ის შეიძლება შეცვლილიყო)';
   function lowPrice(d) {
-    var rate = Number(d.dailyRateGel), least = Number(((window.FH_ADMIN_CFG || {}).rates || {})[d.carSlug]);
+    var rate = Number(d.dailyRateGel), least = prices.least(String(d.carSlug)) || NaN;
     /* ჯამიც მოწმდება: ნორმალური დღიური ფასი პატარა ჯამს ვერ დამალავს. დიალოგი ჯამს ამრგვალებს. */
     var days = Number(d.days), rental = Number(d.rentalGel);
     return (rate > 0 && rate < least) || (days > 0 && rental < Math.round(least * days)) ? LOW : '';
@@ -142,6 +151,34 @@
     };
   }
 
+  /* ── აგენტის გაყიდვა (agentSales/{ჯავშნის id}) ──
+     ჩვეულებრივ მოთხოვნას ასეთი ჩანაწერი არ აქვს → null. საკომისიო და მისი პირობა
+     agent-math.js-იდანაა, იგივე, რაც ანგარიშში. */
+  function money(v) { return M.round2(v) + ' ₾'; }
+  function saleView(sale, d) {
+    if (!sale) return null;
+    var verdict = M.saleCounts(sale, d), due = money(M.commission(sale.stdGel, sale.soldGel, sale.basePct, sale.markupPct)), warnings = [];
+    var checked = R ? R.check(sale, prices) : { warnings: [], hint: 'დღევანდელ ფასებთან შედარება ვერ მოხერხდა — სტანდარტული თანხა თვითონ გადაამოწმეთ.' }, changed = verdict.reason === 'recreated' || verdict.reason === 'amount';
+    if (changed) warnings.push('⚠ ჯავშანი გაყიდვის ჩაწერის მერე შეიცვალა — შეამოწმეთ.' + (d.rentalGel !== sale.soldGel ? ' ჯავშანში ' + money(Number(d.rentalGel)) + ' წერია, გაყიდვაში — ' + money(sale.soldGel) + '.' : ''));
+    warnings = warnings.concat(checked.warnings);
+    /* მხოლოდ აგენტის ჯავშანზე: საიტის დიალოგი სეზონურ დანამატს ჯამში წერს და დღიურ ფასში არა. */
+    if (!(Math.abs(Number(d.dailyRateGel) * d.days - d.rentalGel) <= d.days)) warnings.push('⚠ დღიური ფასი დღეებზე გამრავლებული ჯამს არ ემთხვევა — სტუმართან თანხა დააზუსტეთ');
+    return {
+      agent: 'აგენტი: ' + sale.agentName + ' — ' + sale.agentPlace,
+      sums: 'სტანდარტული ფასი ' + money(sale.stdGel) + ' · სტუმარს ' + money(sale.soldGel),
+      commission: verdict.counts ? 'საკომისიო: ' + due
+        : d.status === 'pending' && !changed ? 'საკომისიო: ' + due + ' — ჩაითვლება დადასტურების მერე' : 'საკომისიო არ ითვლება',
+      hint: checked.hint,
+      warnings: warnings
+    };
+  }
+  function saleHtml(v) {
+    if (!v) return '';
+    return '<p><b>' + esc(v.agent) + '</b></p><p>' + esc(v.sums) + '</p><p>' + esc(v.commission) + '</p>' +
+      (v.hint ? '<p class="bk-dim">' + esc(v.hint) + '</p>' : '') +
+      v.warnings.map(function (w) { return '<p class="bk-nocode">' + esc(w) + '</p>'; }).join('');
+  }
+
   /* ნომერი ბარათზე. სპარსული/არაბული ციფრებით აკრეფილი ლათინურადაც ჩანს. */
   function phoneHtml(v) {
     return '<p class="bk-phone" dir="ltr">' + esc(v.phone) +
@@ -177,7 +214,8 @@
   }
 
   window.FH_BOOKINGS_ADMIN_API = {
-    digits: digits, telHref: telHref, waHref: waHref, view: view, phoneHtml: phoneHtml, counts: counts, sorted: sorted, tracker: tracker
+    digits: digits, telHref: telHref, waHref: waHref, view: view, phoneHtml: phoneHtml, counts: counts, sorted: sorted, tracker: tracker,
+    saleView: saleView, saleHtml: saleHtml
   };
 
   /* ── UI (მხოლოდ გვერდზე) ──────────────────────────────────────────── */
@@ -197,6 +235,7 @@
     var stop = null;                  /* onSnapshot-ის გამთიშავი */
     var views = [], filter = 'fresh', seen = tracker(), unseen = 0, audio = null;
     var baseTitle = document.title;
+    var raws = {}, sales = {};        /* ჯავშანი როგორც ინახება; აგენტის გაყიდვა თითო ჯავშანზე ერთხელ წაკითხული */
 
     C.onAdmin(root, ctx, OPTS, function (user) { shell(user); });
     A.onAuthStateChanged(auth, function (user) { if (C.isGuest(user) && stop) { stop(); stop = null; } });
@@ -265,6 +304,24 @@
         };
       });
       listen(user);
+      comparePrices();
+    }
+
+    /* ფლოტის ფასები გვერდის გახსნაზე ერთხელ. მოსვლისას მხოლოდ გაფრთხილებები იცვლება, ბარათი
+       თავიდან არ იხატება. */
+    var asked = false;
+    function comparePrices() {
+      if (asked) return;
+      asked = true;
+      Promise.resolve().then(function () { return C.withTimeout(R.read(D, db), SAVE_TIMEOUT_MS); })
+        .then(function (docs) { setPrices(docs); }, function () { setPrices(null, true); }).then(function () {
+          views = views.map(function (v) { return view(v.id, raws[v.id], Date.now()); });
+          root.querySelectorAll('.bk').forEach(function (el) {
+            var v = views.filter(function (x) { return x.id === el.getAttribute('data-id'); })[0], slot = el.querySelector('[data-low]');
+            if (v && slot) slot.innerHTML = lowHtml(v);
+            agentLine(el);
+          });
+        });
     }
 
     function live(ok, text) {
@@ -276,14 +333,17 @@
 
     function listen(user) {
       if (stop) { stop(); stop = null; }
-      seen = tracker();
+      seen = tracker(); sales = {};
       var q = D.query(D.collection(db, 'bookings'), D.orderBy('created', 'desc'), D.limit(LIMIT));
       stop = D.onSnapshot(q, { includeMetadataChanges: true }, function (snap) {
         var ids = [], list = [];
+        raws = {};
+        Object.keys(sales).forEach(function (k) { if (sales[k].state === 'failed') delete sales[k]; });
         snap.forEach(function (doc) {
           /* ჯერ სერვერზე დაუდასტურებელი ჩვენივე ცვლილება სიას არ ურევს. */
           ids.push(doc.id);
-          list.push(view(doc.id, doc.data({ serverTimestamps: 'estimate' }), Date.now()));
+          raws[doc.id] = doc.data({ serverTimestamps: 'estimate' });
+          list.push(view(doc.id, raws[doc.id], Date.now()));
         });
         views = list;
         var fromCache = !!(snap.metadata && snap.metadata.fromCache);
@@ -315,10 +375,11 @@
       return '<div class="bk-row"><span>' + esc(label) + '</span><b>' + (html || esc(value)) + '</b></div>';
     }
 
+    function lowHtml(v) { return v.lowPrice ? '<p class="bk-nocode">' + esc(v.lowPrice) + '</p>' : ''; }
     function card(v, highlight) {
       var contact = '';
       if (v.tel) contact += '<a class="btn sm" href="' + esc(v.tel) + '">📞 დარეკვა</a>';
-      if (v.wa) contact += '<a class="btn sm wa" href="' + esc(v.wa) + '" target="_blank" rel="noopener">WhatsApp</a>';
+      if (v.wa) contact += '<a class="btn sm wa" data-wa href="' + esc(v.wa) + '" target="_blank" rel="noopener">WhatsApp</a>';
       if (v.email) contact += '<a class="btn sm ghost" href="mailto:' + esc(v.email) + '">ელფოსტა</a>';
       var actions = '';
       if (v.status !== 'confirmed') actions += '<button class="btn sm ok" type="button" data-set="confirmed">დადასტურება</button>';
@@ -335,7 +396,8 @@
         line('მანქანა', v.car) +
         line('თარიღები', v.dates) +
         line('ფასი', v.price + (v.priceSource ? ' · ' + v.priceSource : '')) +
-        (v.lowPrice ? '<p class="bk-nocode">' + esc(v.lowPrice) + '</p>' : '') +
+        '<div data-low>' + lowHtml(v) + '</div>' +
+        '<div class="bk-agent" data-sale></div>' +
         line('აღება', v.pickup) + line('დაბრუნება', v.dropoff) + line('რეისი', v.flight) +
         (v.withDriver ? line('მძღოლი', 'მძღოლით სჭირდება') : '') +
         line('შენიშვნა', v.notes) +
@@ -361,7 +423,49 @@
       }
       box.innerHTML = list.map(function (v) { return card(v, (arrived || []).indexOf(v.id) >= 0); }).join('') +
         (c.all >= LIMIT ? '<p class="admin-empty">ნაჩვენებია ბოლო ' + LIMIT + ' მოთხოვნა.</p>' : '');
+      /* ჯერ ყველა ღილაკი, მერე აგენტის ხაზები: იქაური შეცდომა ბარათს არ უნდა კლავდეს. */
       box.querySelectorAll('.bk').forEach(bind);
+      box.querySelectorAll('.bk').forEach(agentLine);
+    }
+
+    /* აგენტის ხაზი: მხოლოდ ეკრანზე გამოტანილ ბარათზე, თითო ჯავშანზე ერთი წაკითხვა.
+       გასაღებში `created`-იც არის: იმავე ნომრით თავიდან შექმნილი ჯავშანი ახლიდან მოწმდება. */
+    function agentLine(cardEl) {
+      var slot = null, key = '';
+      function failed() {
+        if (!slot) return;
+        slot.innerHTML = '<p class="bk-nocode">ვერ შემოწმდა, ეს მოთხოვნა აგენტისგანაა თუ არა.</p><button class="btn sm ghost" type="button" data-sale-again>თავიდან შემოწმება</button>';
+        slot.querySelector('[data-sale-again]').onclick = function () { delete sales[key]; agentLine(cardEl); };
+      }
+      try {
+        var id = cardEl.getAttribute('data-id'), d = raws[id];
+        slot = cardEl.querySelector('[data-sale]');
+        if (!d || !slot) return;
+        key = id + '|' + C.iso(d.created);
+        var hit = sales[key];
+        if (!hit) {
+          hit = sales[key] = { state: 'loading' };
+          Promise.resolve().then(function () { return C.withTimeout(D.getDocFromServer(D.doc(db, 'agentSales', id)), SAVE_TIMEOUT_MS); }).then(function (s) {
+            hit.sale = s.exists() ? s.data() : null; hit.state = 'ok';
+          }).catch(function () { hit.state = 'failed'; }).then(function () {
+            root.querySelectorAll('.bk').forEach(function (x) { if (x.getAttribute('data-id') === id) agentLine(x); });
+          });
+        }
+        if (hit.state === 'failed') failed();
+        else slot.innerHTML = hit.state === 'ok' ? saleHtml(saleView(hit.sale, d)) : '';
+        /* აგენტის ჯავშანზე ენა რისეფშენისაა და არა სტუმრის: უკოდო ნომერს 995-ს არ ვაწერთ. */
+        if (hit.sale && !hasCode(d.phone)) {
+          var wa = cardEl.querySelector('[data-wa]');
+          if (wa) { wa.remove(); slot.innerHTML += '<p class="bk-nocode">სტუმრის ნომერს ქვეყნის კოდი აკლია — აგენტს ჰკითხეთ</p>'; }
+        }
+      } catch (e) { failed(); }
+    }
+
+    /* წაშლის კითხვის დამატება, თუ ჯავშანი აგენტისაა (ან ეს ვერ გავიგეთ). */
+    function saleLoss(id) {
+      var d = raws[id], hit = d && sales[id + '|' + C.iso(d.created)];
+      if (hit && hit.state === 'ok') return hit.sale ? '\n\nეს აგენტის ჯავშანია (' + hit.sale.agentName + ' — ' + hit.sale.agentPlace + '): წაშლის მერე მისი საკომისიო აღარ ჩაითვლება.' : '';
+      return '\n\nვერ შემოწმდა, აგენტისაა თუ არა: თუ აგენტის ჯავშანია, წაშლის მერე მისი საკომისიო აღარ ჩაითვლება.';
     }
 
     function busy(cardEl, on) {
@@ -383,7 +487,7 @@
       var delBtn = cardEl.querySelector('[data-del]');
       delBtn.onclick = function () {
         var v = views.filter(function (x) { return x.id === id; })[0] || {};
-        if (!window.confirm('წავშალო მოთხოვნა: ' + (v.name || '') + ' · ' + (v.car || '') + '?\nწაშლა შეუქცევადია. გამოიყენეთ მხოლოდ სპამზე ან სატესტო ჩანაწერზე.')) return;
+        if (!window.confirm('წავშალო მოთხოვნა: ' + (v.name || '') + ' · ' + (v.car || '') + '?\nწაშლა შეუქცევადია. გამოიყენეთ მხოლოდ სპამზე ან სატესტო ჩანაწერზე.' + saleLoss(id))) return;
         err.textContent = '';
         busy(cardEl, true);
         C.withTimeout(D.deleteDoc(D.doc(db, 'bookings', id)), SAVE_TIMEOUT_MS)

@@ -20,6 +20,8 @@ const fs = require('fs');
 const vm = require('vm');
 
 const COMMON = fs.readFileSync(__dirname + '/../static/admin-common.js', 'utf8');
+const MATH = fs.readFileSync(__dirname + '/../static/agent-math.js', 'utf8');
+const RATES = fs.readFileSync(__dirname + '/../static/catalogue.js', 'utf8') + '\n' + (fs.existsSync(__dirname + '/../static/admin-rates.js') ? fs.readFileSync(__dirname + '/../static/admin-rates.js', 'utf8') : '');
 const SRC = fs.readFileSync(__dirname + '/../static/admin-bookings.js', 'utf8');
 
 function load(rates) {
@@ -28,6 +30,8 @@ function load(rates) {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(COMMON, sandbox);
+  vm.runInContext(MATH, sandbox);
+  vm.runInContext(RATES, sandbox);
   vm.runInContext(SRC, sandbox);
   return { C: sandbox.window.FH_ADMIN, B: sandbox.window.FH_BOOKINGS_ADMIN_API };
 }
@@ -148,7 +152,7 @@ test('ენის გარეშე მოთხოვნა: ბარათ�
 test('დაბალი ფასი: გაფრთხილება მხოლოდ მაშინ, როცა დღიური ფასი ჩაშენებულ უმცირესზე ნაკლებია', () => {
   const { B } = load({ 'toyota-prius': 56 });
   const low = (o) => B.view('x', doc(o), Date.now()).lowPrice;
-  const TEXT = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ';
+  const TEXT = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ (შედარება დღევანდელ ფასთანაა, მოთხოვნის მერე ის შეიძლება შეცვლილიყო)';
   assert.strictEqual(low({ dailyRateGel: 1 }), TEXT);
   assert.strictEqual(low({ dailyRateGel: 55.9 }), TEXT);
   assert.strictEqual(low({ dailyRateGel: 56 }), '');
@@ -164,7 +168,7 @@ test('დაბალი ფასი: გაფრთხილება მხ�
 test('დაბალი ჯამი: ნორმალური დღიური ფასი პატარა ჯამს ვერ მალავს', () => {
   const { B } = load({ 'toyota-prius': 56 });
   const low = (o) => B.view('x', doc(Object.assign({ dailyRateGel: 75 }, o)), Date.now()).lowPrice;
-  const TEXT = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ';
+  const TEXT = '⚠ ფასი ამ მანქანის ყველაზე დაბალ ტარიფზე ნაკლებია — გადაამოწმეთ (შედარება დღევანდელ ფასთანაა, მოთხოვნის მერე ის შეიძლება შეცვლილიყო)';
   assert.strictEqual(low({ days: 3, rentalGel: 1 }), TEXT);
   assert.strictEqual(low({ days: 30, rentalGel: 1679 }), TEXT);
   assert.strictEqual(low({ days: 30, rentalGel: 1680 }), '');
@@ -238,10 +242,134 @@ test('escape: HTML და ბრჭყალები', () => {
   assert.strictEqual(C.esc('<img src=x onerror="a">&\''), '&lt;img src=x onerror=&quot;a&quot;&gt;&amp;&#39;');
 });
 
-(function () {
+/* ── აგენტის გაყიდვა ბარათზე ─────────────────────────────────────────── */
+const AT = { seconds: 1798312020, nanoseconds: 5 };
+const SALE = (o) => Object.assign({ uid: 'a1', agentName: 'ნინო', agentPlace: 'სასტუმრო <b>ივერია</b>', carSlug: 'toyota-prius', carName: 'Toyota Prius', start: '2027-01-25', end: '2027-01-28',
+  days: 3, stdGel: 300, soldGel: 360, basePct: 10, markupPct: 50, created: AT }, o);
+const BOOKED = (o) => doc(Object.assign({ uid: 'a1', dailyRateGel: 120, rentalGel: 360, status: 'confirmed', created: AT }, o));
+
+test('აგენტის ხაზი: ვინ, სად, სტანდარტული, აღებული და საკომისიო, თუ ითვლება', () => {
+  const { B } = load({ 'toyota-prius': 56 });
+  const v = B.saleView(SALE(), BOOKED());
+  assert.strictEqual(v.agent, 'აგენტი: ნინო — სასტუმრო <b>ივერია</b>');
+  assert.strictEqual(v.sums, 'სტანდარტული ფასი 300 ₾ · სტუმარს 360 ₾');
+  assert.strictEqual(v.commission, 'საკომისიო: 60 ₾');
+  assert.strictEqual(v.warnings.length, 0);
+  const html = B.saleHtml(v);
+  assert.ok(html.includes('აგენტი: ნინო') && html.includes('60 ₾') && !html.includes('<b>ივერია'), html);
+  assert.ok(B.saleView(SALE(), BOOKED({ status: 'pending' })).commission.includes('დადასტურების მერე'));
+  assert.ok(!/\d ₾/.test(B.saleView(SALE(), BOOKED({ status: 'cancelled' })).commission));
+  assert.strictEqual(B.saleView(null, BOOKED()), null, 'საიტის ჩვეულებრივი მოთხოვნა');
+  assert.strictEqual(B.saleHtml(null), '');
+});
+
+test('აგენტის ხაზი: შეცვლილი ჯავშანი საკომისიოს არ იძლევა და გაფრთხილება ჩანს', () => {
+  const { B } = load({ 'toyota-prius': 56 });
+  for (const o of [{ created: { seconds: AT.seconds, nanoseconds: 6 } }, { rentalGel: 200, dailyRateGel: 66.67 }]) {
+    const v = B.saleView(SALE(), BOOKED(o));
+    assert.ok(!v.commission.includes('60 ₾') && v.warnings.some((w) => w.includes('შეიცვალა')), JSON.stringify(v));
+  }
+});
+
+test('აგენტის ხაზი: სტანდარტული ფასი უმცირეს ტარიფზე ნაკლებია', () => {
+  const { B } = load({ 'toyota-prius': 56 });
+  const low = (std, o) => B.saleView(SALE(Object.assign({ stdGel: std }, o)), BOOKED()).warnings.filter((w) => w.includes('სტანდარტული ფასი')).length;
+  assert.strictEqual(low(167), 1);
+  assert.strictEqual(low(168), 0);
+  assert.strictEqual(B.saleView(SALE(), BOOKED()).hint, '');
+});
+
+test('აგენტის ხაზი: დღიური ფასი × დღეები ჯამს არ ემთხვევა (1 ₾-ზე მეტი დღეზე)', () => {
+  const { B } = load({ 'toyota-prius': 56 });
+  const off = (o) => B.saleView(SALE(), BOOKED(o)).warnings.filter((w) => w.includes('დღიური')).length;
+  assert.strictEqual(off({}), 0);
+  assert.strictEqual(off({ dailyRateGel: 121 }), 0, 'ზუსტად 1 ₾ დღეზე დამრგვალებაა');
+  assert.strictEqual(off({ dailyRateGel: 121.01 }), 1);
+  assert.strictEqual(off({ dailyRateGel: 200 }), 1);
+  assert.strictEqual(off({ dailyRateGel: undefined }), 1);
+});
+
+/* ── მთელი გვერდი: ნამდვილი draw / bind / agentLine, ხელოვნური DOM და SDK ── */
+const tick = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+function consolePage(o) {
+  o = Object.assign({ math: MATH, rates: { 'toyota-prius': 56 }, sales: {}, fleet: {}, docs: {} }, o);
+  const reads = [], updates = [], el = () => ({ innerHTML: '', textContent: '', onclick: null, style: {}, classList: { toggle() {} }, querySelector: () => el(), getAttribute: () => '', remove() {} });
+  const box = { _h: '', cards: [], get innerHTML() { return this._h; }, set innerHTML(h) {
+    this._h = h; this.cards = h.split('<article').slice(1).map((part) => {
+      const id = part.match(/data-id="([^"]+)"/)[1], sets = [...part.matchAll(/data-set="(\w+)"/g)].map((m) => ({ onclick: null, getAttribute: () => m[1] }));
+      const slots = { '[data-wa]': part.includes('data-wa') ? { gone: false, remove() { this.gone = true; } } : null, '[data-err]': el(), '[data-del]': el(), '[data-low]': Object.assign(el(), { innerHTML: (part.match(/data-low>(.*?)<\/div>/) || [])[1] }), '[data-sale]': { innerHTML: '', again: null, querySelector() { this.again = this.again && this.html === this.innerHTML ? this.again : { onclick: null }; this.html = this.innerHTML; return this.innerHTML.includes('data-sale-again') ? this.again : null; } } };
+      return { id, sets, slots, getAttribute: () => id, querySelector: (q) => slots[q] || null, querySelectorAll: (q) => (q === '[data-set]' ? sets : sets), classList: { toggle() {} } };
+    });
+  }, querySelectorAll() { return this.cards; } };
+  const memo = {}, root = { innerHTML: '', querySelector: (q) => (q === '#admin-list' ? box : q === '[data-notify]' ? null : memo[q] = memo[q] || el()), querySelectorAll: (q) => (q === '.bk' ? box.cards : []) };
+  const asked = [], win = { confirm: (t) => { asked.push(t); return false; }, FH_ADMIN_CFG: { apiKey: 'x', rates: o.rates } }, doc2 = { title: 't', hidden: false, addEventListener() {}, getElementById: () => root };
+  const sb = { window: win, document: doc2, console, setTimeout, clearTimeout };
+  vm.createContext(sb); vm.runInContext(COMMON, sb);
+  const snapOf = (d) => ({ exists: () => !!d, data: () => d });
+  let fire = null;
+  const D = { doc: (_d, c, id) => ({ c, id }), collection: (_d, c) => ({ c }), query: (c) => c, orderBy() {}, limit() {}, serverTimestamp: () => 'T', updateDoc: async (r, d) => { updates.push([r.id, d.status]); },
+    getDocFromServer: async (r) => { reads.push(r.id); if (o.saleFails) throw Object.assign(new Error('x'), { code: 'unavailable' }); return snapOf(o.sales[r.id]); },
+    getDocsFromServer: async (c) => { reads.push(c.c); if (o.fleetFails) throw Object.assign(new Error('x'), { code: 'unavailable' }); return { docs: Object.keys(o.fleet).map((id) => ({ id, data: () => o.fleet[id] })) }; },
+    onSnapshot: (_q, _o, f) => { fire = () => f({ metadata: {}, forEach: (g) => Object.keys(o.docs).forEach((id) => g({ id, data: () => o.docs[id] })) }); fire(); return () => {}; } };
+  win.FH_ADMIN.boot = async () => ({ A: { onAuthStateChanged: (_a, f) => f({ uid: 'o', email: 'o@x' }) }, D, auth: {}, db: {} });
+  if (o.math) vm.runInContext(o.math, sb);
+  vm.runInContext(o.noRates ? '' : RATES, sb);
+  vm.runInContext(SRC, sb);
+  return { o, asked, box, reads, updates, fire: () => fire(), card: (id) => box.cards.find((c) => c.id === id), slot: (id) => box.cards.find((c) => c.id === id).slots['[data-sale]'], saleReads: () => reads.filter((r) => r !== 'fleet') };
+}
+const PEND = (o) => BOOKED(Object.assign({ status: 'pending' }, o));
+async function buttonsWork(p, ids) {
+  for (const id of ids) { const b = p.card(id).sets.find((x) => x.getAttribute() === 'confirmed'); assert.ok(b.onclick, id + ': მკვდარი ღილაკი'); b.onclick(); assert.ok(p.card(id).slots['[data-del]'].onclick, id); }
+  await tick(); assert.strictEqual(JSON.stringify(p.updates.splice(0)), JSON.stringify(ids.map((id) => [id, 'confirmed'])));
+}
+
+test('კონსოლი: agent-math.js არ ჩაიტვირთა — ყველა ღილაკი მუშაობს და აგენტის ადგილას ითქმის', async () => {
+  const p = consolePage({ math: '', sales: { a: SALE(), b: SALE() }, docs: { a: PEND(), b: PEND(), c: PEND() } });
+  await tick(); await buttonsWork(p, ['a', 'b', 'c']);
+  assert.ok(p.slot('a').innerHTML.includes('ვერ შემოწმდა') && p.slot('b').innerHTML.includes('ვერ შემოწმდა')); assert.strictEqual(p.slot('c').innerHTML, '');
+  p.fire(); await tick(); await buttonsWork(p, ['a', 'b', 'c']);           /* მეორე ხატვაზე ჩანაწერი უკვე ქეშშია: აქ კვდებოდა */
+});
+test('კონსოლი: აგენტის ხაზი ვარდება — დანარჩენი ბარათები ცოცხალია', async () => {
+  const p = consolePage({ sales: { a: Object.defineProperty(SALE(), 'agentName', { get() { throw new Error('boom'); } }), b: SALE() }, docs: { a: PEND(), b: PEND() } });
+  await tick(); p.fire(); await tick(); await buttonsWork(p, ['a', 'b']);
+  assert.ok(p.slot('a').innerHTML.includes('ვერ შემოწმდა')); assert.ok(p.slot('b').innerHTML.includes('აგენტი: ნინო'));
+});
+test('კონსოლი: თითო ჯავშანზე ერთი წაკითხვა; ჩავარდნილი ღილაკითაც მეორდება და ახალ სიაზეც', async () => {
+  const p = consolePage({ saleFails: true, sales: { a: SALE() }, docs: { a: PEND(), b: PEND() } });
+  await tick(); assert.strictEqual(p.saleReads().join(), 'a,b'); assert.ok(p.slot('a').innerHTML.includes('ვერ შემოწმდა')); await buttonsWork(p, ['a', 'b']);
+  p.o.saleFails = false; p.slot('a').querySelector('[data-sale-again]').onclick(); await tick(); assert.ok(p.slot('a').innerHTML.includes('აგენტი: ნინო')); assert.strictEqual(p.saleReads().join(), 'a,b,a');
+  p.fire(); await tick(); assert.strictEqual(p.saleReads().join(), 'a,b,a,b', 'ჩავარდნილი b თავიდან, a ქეშიდან'); assert.ok(p.slot('a').innerHTML.includes('აგენტი: ნინო')); assert.strictEqual(p.slot('b').innerHTML, '');
+  p.fire(); p.fire(); await tick(); assert.strictEqual(p.saleReads().length, 4);
+  p.o.docs.a = PEND({ created: { seconds: AT.seconds + 5, nanoseconds: 0 } }); p.fire(); await tick(); assert.strictEqual(p.saleReads().length, 5, 'თავიდან შექმნილი ახლიდან მოწმდება'); assert.ok(p.slot('a').innerHTML.includes('შეიცვალა'));
+  assert.ok(!p.slot('a').innerHTML.includes('360 ₾ წერია'), 'ერთნაირ თანხაზე თანხები არ იწერება');
+});
+test('კონსოლი: ცოცხალი ფლოტის ფასით მოწმდება მანქანა, რომელსაც გვერდი არ აქვს; fleet ერთხელ იკითხება', async () => {
+  const web = (o) => ({ web: Object.assign({ at: '2026-12-01T00:00:00Z', by: 'panel', name: 'Kia', p1: 100, p7: 90, p30: 80 }, o) });
+  const low = { carSlug: 'kia-rio', dailyRateGel: 50, rentalGel: 150 };
+  const o = { fleet: { 'kia-rio': web() }, sales: { a: SALE({ carSlug: 'kia-rio', stdGel: 200 }), n: SALE({ carSlug: 'gone' }) }, docs: { a: PEND({ carSlug: 'kia-rio' }), n: PEND({ carSlug: 'gone' }), site: PEND(low) } };
+  const p = consolePage(o); await tick(); p.fire(); await tick();
+  assert.ok(/300 ₾ გამოდის/.test(p.slot('a').innerHTML) && p.slot('a').innerHTML.includes('დღევანდელ'), p.slot('a').innerHTML); assert.ok(p.slot('n').innerHTML.includes('ფასი არ აქვს'));
+  assert.ok(p.card('site').slots['[data-low]'].innerHTML.includes('⚠ ფასი')); assert.strictEqual(p.reads.filter((r) => r === 'fleet').length, 1);
+  const q = consolePage(Object.assign({ fleetFails: true }, o)); await tick(); assert.ok(q.slot('a').innerHTML.includes('ვერ მოხერხდა') && q.slot('a').innerHTML.includes('აგენტი: ნინო')); await buttonsWork(q, ['a', 'n', 'site']);
+  const r = consolePage(Object.assign({ noRates: true }, o)); await tick(); assert.ok(r.slot('a').innerHTML.includes('ვერ მოხერხდა')); await buttonsWork(r, ['a', 'n', 'site']);
+});
+
+test('კონსოლი: აგენტის ჯავშანზე უკოდო ნომერს 995 არ ეწერება; საიტის ჯავშანზე ისევ', async () => {
+  const no = { phone: '599 12 34 56', lang: 'ka' }, p = consolePage({ sales: { a: SALE(), b: SALE() }, docs: { a: PEND(no), b: PEND({ phone: '+44 7700 900123', lang: undefined }), site: PEND(no) } });
+  await tick(); const wa = (id) => p.card(id).slots['[data-wa]']; assert.strictEqual(wa('a').gone, true); assert.strictEqual(wa('b').gone, false); assert.strictEqual(wa('site').gone, false); assert.ok(p.slot('a').innerHTML.includes('ქვეყნის კოდი აკლია'));
+  const { B } = load(), v = B.view('x', BOOKED({ phone: '599123456', lang: undefined }), Date.now()); assert.strictEqual(v.wa, ''); assert.ok(v.langLabel.includes('უცნობია'));
+});
+test('კონსოლი: აგენტის ჯავშნის წაშლა საკომისიოზე აფრთხილებს', async () => {
+  const p = consolePage({ sales: { a: SALE() }, docs: { a: PEND(), site: PEND() } }); await tick();
+  p.card('a').slots['[data-del]'].onclick(); p.card('site').slots['[data-del]'].onclick(); assert.ok(p.asked[0].includes('საკომისიო') && p.asked[0].includes('ნინო')); assert.ok(!p.asked[1].includes('საკომისიო'));
+  const q = consolePage({ saleFails: true, docs: { a: PEND() } }); await tick(); q.card('a').slots['[data-del]'].onclick(); assert.ok(q.asked[0].includes('თუ აგენტის')); const r = consolePage({ math: '', sales: { a: SALE() }, docs: { a: PEND() } }); await tick(); r.card('a').slots['[data-del]'].onclick(); assert.ok(r.asked[0].includes('საკომისიო'));
+});
+
+(async function () {
   let failed = 0;
+  process.exitCode = 1;
   for (const [name, fn] of tests) {
-    try { fn(); console.log('  ✓ ' + name); }
+    try { await fn(); console.log('  ✓ ' + name); }
     catch (e) { failed += 1; console.log('  ✗ ' + name + '\n      ' + e.message); }
   }
   console.log(failed ? `\n${failed} / ${tests.length} ჩავარდა` : `\nყველა ${tests.length} გავიდა`);

@@ -18,7 +18,7 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request, url = new URL(request.url), page = request.mode === "navigate";
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (/^\/admin(?:\/|$)/.test(url.pathname)) return;
+  if (/^\/(?:admin|agent)(?:\/|$)/.test(url.pathname)) return;
   /* A corrupt or blocked Cache Storage means "not cached"; it must never fail the response. */
   const lookup = (key, options) => Promise.resolve().then(() => caches.match(key, options)).catch(() => undefined);
   /* Ad landing URLs (?utm_source=…&fbclid=…) are unique per click: storing them

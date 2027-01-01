@@ -91,6 +91,8 @@ const tests = {
     await sw.get('/admin/bookings.html', { mode: 'navigate' });
     await sw.get('/admin/config.yml');
     await sw.get('/admin');
+    await sw.get('/agent/', { mode: 'navigate' });
+    await sw.get('/agent');
     await sw.get('/?utm_source=x', { mode: 'navigate' });
     await sw.get('/data/points/ka/x.json?v=1');
     await sw.get('/assets/x.abc123.js?v=1');

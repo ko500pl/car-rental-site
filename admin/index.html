@@ -13,7 +13,7 @@
     .brand{display:flex;align-items:center;gap:13px}.mark{width:48px;height:48px;border-radius:11px;background:transparent;display:grid;place-items:center;overflow:hidden}.mark img{width:48px;height:48px;object-fit:contain}.brand b{font-size:20px}.brand span{display:block;color:var(--muted);font-size:13px;margin-top:2px}
     .site-link{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap;padding:10px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;background:#fff;font-weight:650;font-size:14px}
     h1{font-size:clamp(26px,4vw,38px);margin:0 0 8px}.lead{color:var(--muted);margin:0 0 28px;max-width:720px;line-height:1.65}
-    .quick{display:grid;grid-template-columns:1fr 1fr;gap:14px}.quick a{min-height:132px;padding:22px;border-radius:16px;text-decoration:none;background:var(--accent);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:8px}.quick strong{font-size:20px;line-height:1.3}.quick span{font-size:15px;line-height:1.55}
+    .quick{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.quick a{min-height:132px;padding:22px;border-radius:16px;text-decoration:none;background:var(--accent);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:8px}.quick strong{font-size:20px;line-height:1.3}.quick span{font-size:15px;line-height:1.55}
     a:focus-visible{outline:3px solid #12202d;outline-offset:3px}
     .note{margin:18px 0 0;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:14px;line-height:1.55}
     @media(max-width:700px){.shell{padding:20px 14px 40px}.quick{grid-template-columns:1fr}}
@@ -23,10 +23,11 @@
   <main class="shell">
     <header class="top"><div class="brand"><div class="mark"><img src="../assets/brand/rentup-mark.svg" alt="RentUp"></div><div><b>RentUp</b><span>საიტის მართვა</span></div></div><a class="site-link" href="../index.html" target="_blank" rel="noopener">საიტის ნახვა ↗</a></header>
     <h1>რისი გაკეთება გსურთ?</h1>
-    <p class="lead">ორივე გვერდი ტელეფონიდანაც მუშაობს.</p>
+    <p class="lead">სამივე გვერდი ტელეფონიდანაც მუშაობს.</p>
     <section class="quick" aria-label="მართვის გვერდები">
       <a href="bookings.html"><strong>ჯავშნის მოთხოვნები</strong><span>ნახეთ, ვინ მოითხოვა მანქანა საიტიდან, დაურეკეთ ან მისწერეთ და უპასუხეთ მოთხოვნას.</span></a>
       <a href="fleet.html"><strong>ფასები და ავტოპარკი</strong><span>შეცვალეთ ფასი და დეპოზიტი, დამალეთ ან დაამატეთ მანქანა.</span></a>
+      <a href="agents.html"><strong>აგენტები და საკომისიო</strong><span>დაამატეთ აგენტი (სასტუმროს რისეფშენი), მიუთითეთ მისი პროცენტები და ნახეთ, თვეში ვის რამდენი ერგება.</span></a>
     </section>
     <p class="note">ტექსტების, ფოტოებისა და ტურების შეცვლა აქედან ახლა არ ხდება — ამისთვის მიმართეთ იმას, ვინც საიტი ააწყო.</p>
   </main>

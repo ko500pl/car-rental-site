@@ -1,4 +1,4 @@
-/* admin-common.js — /admin/bookings.html და /admin/fleet.html-ის საერთო ნაწილი:
+/* admin-common.js — /admin/-ის გვერდებისა და /agent/-ის საერთო ნაწილი:
    შესვლა, შეცდომების ტექსტი, პატარა დამხმარეები.
    ═══════════════════════════════════════════════════════════════════════
 
@@ -76,12 +76,16 @@
 
   /* ── მხოლოდ ბრაუზერში ───────────────────────────────────────────────── */
 
-  function boot(firebaseCfg) {
+  /* Firebase შესვლას app-ის სახელით ინახავს, მთელ დომენზე ერთად. /agent/-ს ამიტომ საკუთარი
+     სახელი აქვს: საერთოზე აგენტის შესვლა პატრონის ღია პანელს აგენტის ანგარიშზე გადართავდა,
+     მისი გასვლა კი — გათიშავდა. პანელები ნაგულისხმევ app-ზე რჩება (შენახული შესვლები). */
+  function connect(m, firebaseCfg, name) {
+    var app = name ? m[0].initializeApp(firebaseCfg, name) : m[0].initializeApp(firebaseCfg);
+    return { App: m[0], A: m[1], D: m[2], auth: m[1].getAuth(app), db: m[2].getFirestore(app) };
+  }
+  function boot(firebaseCfg, name) {
     return Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')])
-      .then(function (m) {
-        var app = m[0].initializeApp(firebaseCfg);
-        return { A: m[1], D: m[2], auth: m[1].getAuth(app), db: m[2].getFirestore(app) };
-      });
+      .then(function (m) { return connect(m, firebaseCfg, name); });
   }
 
   function loginScreen(root, ctx, opts, err, keepEmail) {
@@ -139,6 +143,6 @@
 
   window.FH_ADMIN = {
     esc: esc, iso: iso, isGuest: isGuest, errorText: errorText, withTimeout: withTimeout,
-    boot: boot, loginScreen: loginScreen, deniedScreen: deniedScreen, onAdmin: onAdmin
+    boot: boot, connect: connect, loginScreen: loginScreen, deniedScreen: deniedScreen, onAdmin: onAdmin
   };
 })();

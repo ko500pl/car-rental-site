@@ -4005,7 +4005,7 @@ def robots(include_docs=False):
     # out of them as well saves crawl budget on a 2 300-page site.
     # /planner/ and /pricing/ stay crawlable: they are noindex *aliases* and
     # their rel=canonical only consolidates if a crawler can read it.
-    private = ["/account/", "/trip/", "/app/"]
+    private = ["/agent/", "/account/", "/trip/", "/app/"]
     out = ["User-agent: *", "Allow: /", "Disallow: /admin/"] + \
           [f"Disallow: {p}" for p in private]
     # Only advertise /docs/ when it is actually published; a Disallow line for
@@ -6669,6 +6669,8 @@ ADMIN_BOOKINGS_CSS = """
 .status-cancelled .badge{background:#3f1d1d;color:#fecaca}
 .bk-phone{font-size:17px;color:#fff}
 .bk-nocode{color:#fde68a;font-size:13px;line-height:1.45}
+.bk-agent{display:grid;gap:4px;padding:8px 10px;border-radius:10px;background:#10263a;font-size:14px;overflow-wrap:anywhere}.bk-agent:empty{display:none}
+.bk-dim{color:#a9bccd;font-size:13px}
 .bk-contact,.bk-actions{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}
 .bk-row{display:grid;grid-template-columns:104px 1fr;gap:8px;font-size:14px;padding:5px 0;border-top:1px solid #16263a}
 .bk-row span{color:#a9bccd}
@@ -6685,6 +6687,18 @@ def admin_firebase_cfg():
                                          "storageBucket", "messagingSenderId", "appId")}
 
 
+def lowest_built_rates():
+    """Lowest day rate per car that has a file: what the bookings console compares
+    with when `admin-rates.js` did not load."""
+    return {slug: min(p["p1"], p["p7"], p["p30"]) for slug, p in CAR_PRICES.items()}
+
+
+def built_tiers():
+    """All three day rates per car that has a file, for `admin-rates.js`: an
+    agent's standard amount is compared with the tier of that rental's length."""
+    return {slug: {k: p[k] for k in ("p1", "p7", "p30")} for slug, p in CAR_PRICES.items()}
+
+
 def render_booking_admin():
     """`admin/bookings.html` — the owner's browser window onto booking requests.
 
@@ -6694,13 +6708,17 @@ def render_booking_admin():
     `static/admin-bookings.js` for what the page does and does not do."""
     cfg = admin_firebase_cfg()
     # თითო მანქანის უმცირესი დღიური ტარიფი: მასზე იაფ მოთხოვნას გვერდი ნიშნავს.
-    cfg["rates"] = {slug: min(p["p1"], p["p7"], p["p30"]) for slug, p in CAR_PRICES.items()}
+    cfg["rates"] = lowest_built_rates()
+    cfg["tiers"] = built_tiers()
     return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>ჯავშნის მოთხოვნები — RentUp</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>{ADMIN_BASE_CSS}{ADMIN_BOOKINGS_CSS}</style></head><body>
 <main id="booking-admin"></main><script>window.FH_ADMIN_CFG={J(cfg)};</script>
 <script type="module" src="{ASSET.get("admin_common", "/assets/admin-common.js")}"></script>
+<script type="module" src="{ASSET.get("agent_math", "/assets/agent-math.js")}"></script>
+<script type="module" src="{ASSET.get("catalogue", "/assets/catalogue.js")}"></script>
+<script type="module" src="{ASSET.get("admin_rates", "/assets/admin-rates.js")}"></script>
 <script type="module" src="{ASSET.get("admin_bookings", "/assets/admin-bookings.js")}"></script></body></html>'''
 
 
@@ -6830,6 +6848,145 @@ def render_fleet_admin():
 <script type="module" src="{ASSET.get("admin_fleet", "/assets/admin-fleet.js")}"></script></body></html>'''
 
 
+# აგენტის გვერდი: ადმინის ბაზის თავზე მხოლოდ ის, რაც ტელეფონზე ჯავშანს სჭირდება.
+AGENT_CSS = """
+#agent{width:min(760px,100%);margin:0 auto;padding:12px 14px 72px}
+#agent p,#agent h1,#agent h2{overflow-wrap:anywhere}
+.ag-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ag-head img{display:block}
+.ag-langs{display:flex;gap:6px}
+#agent .chip{min-width:48px;min-height:44px;padding:8px 10px}
+.ag-who{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:#c3d2df}
+.ag-who b{display:block;color:#fff;font-size:15px}
+.ag-nav{display:flex;margin:12px 0 0;border-bottom:1px solid #26384a}
+.ag-nav button{flex:1 1 auto;min-width:0;min-height:48px;padding:8px 4px;border:0;border-bottom:3px solid transparent;background:none;color:#c3d2df;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.ag-nav button[aria-current]{color:#fff;border-color:#15acfe}
+#agent button:focus-visible,textarea:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
+#agent h1:focus{outline:0}
+.ag-body{display:grid;gap:12px;margin-top:16px}
+.ag-body>*{min-width:0}
+.ag-body form,.ag-body fieldset{display:grid;gap:12px;min-width:0;margin:0;padding:0;border:0}
+.ag-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ag-dates{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ag-field,.ag-field label{min-width:0}
+.ag-field label,.admin-login label{font-size:14px}
+.ag-field input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;padding:10px 8px}
+.ag-field small{display:block;margin-top:4px;font-size:13px;color:#a9bccd}
+.ag-field [aria-invalid=true]{border-color:#ef4444}
+.ag-err{display:block;margin-top:4px;font-size:13px;color:#fecaca}.ag-err:empty{display:none}
+.ag-daily input{font-size:20px;font-weight:700}
+.ag-sub{font-size:14px;color:#a9bccd}.ag-sub b{color:#edf6fc;font-weight:600}.ag-sub span{display:inline-block;margin-inline-end:10px}
+.ag-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.ag-car,.ag-sale,.ag-preview{border:1px solid #26384a;border-radius:14px;background:#0d1824;padding:14px}
+.ag-car{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ag-car>div{min-width:0}.ag-car h2,.ag-sale h2{font-size:17px}
+.ag-side{flex:none;display:grid;gap:8px;justify-items:end}
+.ag-price{font-size:14px;color:#c3d2df}.ag-price b{font-size:18px;color:#fff}
+.ag-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;text-align:center;background:#3b2f0c;color:#fcd34d}
+.ag-pill.free{background:#14532d;color:#bbf7d0}.ag-pill.busy{background:#3f1d1d;color:#fecaca}
+.ag-sale,.ag-preview{display:grid;gap:8px}
+.ag-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ag-sums{display:grid;gap:4px;font-size:15px}.ag-sums div{display:flex;justify-content:space-between;gap:12px}.ag-sums span{color:#c3d2df}.ag-sums b{white-space:nowrap}
+.ag-sums .ag-com{margin-top:4px;padding-top:8px;border-top:1px solid #26384a}.ag-com b{font-size:19px;color:#86efac}
+.ag-wait b{color:#a9bccd}
+.ag-paid{font-size:14px;color:#86efac}
+.ag-warn{padding:10px 12px;border-radius:10px;font-size:14px;background:#3b2f0c;color:#fde68a}.ag-warn.busy{background:#3f1d1d;color:#fecaca}
+.ag-chosen{font-size:18px;font-weight:700;color:#fff}
+.ag-back{justify-self:start;min-height:44px;padding:8px 0;border:0;background:none;color:#7dd3fc;font:inherit;font-size:15px;cursor:pointer}
+.ag-send{width:100%;min-height:52px;font-size:17px}
+.ag-body .admin-login{width:100%;justify-self:center;margin:12px 0}
+.admin-note.ok{border-color:#15803d;background:#0c2417;color:#bbf7d0}
+@media(max-width:380px){.ag-car{flex-direction:column;align-items:stretch}.ag-side{display:flex;justify-content:space-between;align-items:center}}
+"""
+
+
+ADMIN_AGENTS_CSS = """
+#agents-admin{width:min(1100px,100%);margin:0 auto;padding:16px 14px 72px}
+.aa-lost{width:min(1100px,100%);margin:0 auto;padding:0 14px}.aa-lost .aa-card{margin-top:16px}.aa-lost .btn.sm{min-height:44px}
+#agents-admin .btn.sm{min-height:44px}
+#agents-admin p,#agents-admin h2,#agents-admin h3{overflow-wrap:anywhere}
+h3{font-size:16px;line-height:1.35;margin:0;color:#fff}
+.admin-note.ok{border-color:#15803d;background:#0c2417;color:#bbf7d0}
+.aa-tabs{display:flex;margin:12px 0 16px;border-bottom:1px solid #26384a}
+.aa-tabs button{flex:0 1 auto;min-height:48px;padding:8px 16px;border:0;border-bottom:3px solid transparent;background:none;color:#c3d2df;font:inherit;font-weight:650;cursor:pointer}
+.aa-tabs button[aria-current]{color:#fff;border-color:#15acfe}
+.aa-tabs button:focus-visible,#agents-admin textarea:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
+.aa-body{display:grid;gap:14px}.aa-body>*{min-width:0}
+.aa-card{border:1px solid #26384a;border-radius:14px;background:#0d1824;padding:14px;display:grid;gap:10px}
+.aa-card.off{border-style:dashed}.aa-list{display:grid;gap:12px}
+.aa-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.aa-top>div{min-width:0}
+.aa-sub{font-size:14px;color:#a9bccd}.aa-warn{font-size:14px;color:#fde68a}
+.aa-pill{flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#3b2f0c;color:#fcd34d}.aa-pill.yes{background:#14532d;color:#bbf7d0}.aa-pill.no{background:#3f1d1d;color:#fecaca}
+.aa-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.aa-form,.aa-form fieldset{display:grid;gap:14px;min-width:0;margin:0;padding:0;border:0}
+.aa-form label{font-size:14px}.aa-form small{font-size:13px;color:#a9bccd}.aa-form textarea{min-height:88px;resize:vertical}
+.aa-form [aria-invalid=true]{border-color:#ef4444}.aa-form input:disabled{opacity:.7}
+.aa-err{font-size:13px;color:#fecaca}.aa-err:empty{display:none}
+.aa-check{display:flex!important;align-items:center;gap:10px;min-height:44px}
+.aa-month .btn{min-width:44px}.aa-month{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:end;max-width:460px}
+.aa-nums{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+.aa-nums div{padding:8px 10px;border-radius:10px;background:#13202e;min-width:0}.aa-nums dt{font-size:13px;color:#a9bccd}.aa-nums dd{margin:0;font-size:17px;font-weight:700;color:#fff;white-space:nowrap}
+.aa-nums .due dd{color:#fcd34d}.aa-nums .ok dd{color:#86efac}
+.aa-sale{border-top:1px solid #26384a;padding-top:12px;display:grid;gap:8px}
+.aa-sale.off h3,.aa-sale.off dd{color:#a9bccd}.aa-sale.off .aa-nums div{background:none;border:1px solid #1c2c3d}
+.aa-sale .aa-nums{grid-template-columns:repeat(3,1fr)}.aa-sale .aa-nums dd{font-size:15px}.aa-sale .aa-nums div{padding:6px 8px}
+.aa-pay{display:flex;gap:8px;flex-wrap:wrap}.aa-pay label{flex:1 1 190px;min-width:0}.aa-pay .btn{align-self:end}
+@media(min-width:760px){.aa-form fieldset{grid-template-columns:1fr 1fr;align-items:start}.aa-wide{grid-column:1/-1}.aa-nums{grid-template-columns:repeat(6,1fr)}.aa-agents{grid-template-columns:1fr 1fr}
+.aa-sale{grid-template-columns:1.3fr 1fr;column-gap:18px;align-items:start}.aa-sale>.aa-wide{grid-column:1/-1}}
+@media(max-width:360px){.aa-sale .aa-nums{grid-template-columns:1fr 1fr}}
+"""
+
+
+def render_agents_admin():
+    """`admin/agents.html` — the owner registers hotel receptionists ("agents"),
+    sets their two percentages and settles a month's commission.
+
+    Which sale counts is one shared function (`agent-math.js`, `saleCounts`);
+    the logins are created in a second Firebase app instance so that the owner
+    stays signed in. See `static/admin-agents.js`."""
+    return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>აგენტები და საკომისიო — RentUp</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>{ADMIN_BASE_CSS}{ADMIN_AGENTS_CSS}</style></head><body>
+<main id="agents-admin"><p class="admin-loading">იტვირთება…</p></main><script>window.FH_AGENTS_ADMIN={J({"firebase": admin_firebase_cfg(), "tiers": built_tiers()})};</script>
+<script type="module" src="{ASSET.get("admin_common", "/assets/admin-common.js")}"></script>
+<script type="module" src="{ASSET.get("agent_math", "/assets/agent-math.js")}"></script>
+<script type="module" src="{ASSET.get("catalogue", "/assets/catalogue.js")}"></script>
+<script type="module" src="{ASSET.get("admin_rates", "/assets/admin-rates.js")}"></script>
+<script type="module" src="{ASSET.get("xlsx", "/assets/xlsx.js")}"></script>
+<script type="module" src="{ASSET.get("admin_agents", "/assets/admin-agents.js")}"></script></body></html>'''
+
+
+def agent_page_cfg():
+    """What `/agent/` needs: the public Firebase web config, the cars that have a
+    page, and the season the booking dialog uses. No agent data, no secret."""
+    return {
+        "firebase": admin_firebase_cfg(),
+        "cars": {slug: {"name": c["en"]["name"], "year": str(c.get("years") or ""), **CAR_PRICES[slug]}
+                 for slug, c in CARS.items()},
+        "season": SEASON_CFG,
+    }
+
+
+def render_agent_page():
+    """`/agent/` — hotel receptionists book the fleet for their guests.
+
+    Not public: noindex, disallowed in robots.txt, in no sitemap and linked from
+    no page; `static/sw.js` never caches it. Georgian, English and Russian live in
+    `static/agent.js`. `booking.js` is loaded for its price and trust functions
+    only (there is no dialog here)."""
+    scripts = "\n".join(
+        f'<script defer src="{ASSET.get(key, "/assets/" + name)}"></script>'
+        for key, name in (("booking", "booking.js"), ("admin_common", "admin-common.js"),
+                          ("agent_math", "agent-math.js"), ("agent", "agent.js")))
+    return f'''<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>აგენტის გვერდი — RentUp</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>{ADMIN_BASE_CSS}{AGENT_CSS}</style></head><body>
+<main id="agent"><p class="admin-loading">იტვირთება… / Loading… / Загрузка…</p></main><script>window.FH_AGENT_CFG={J(agent_page_cfg())};</script>
+{scripts}</body></html>'''
+
+
 def write_service_worker(out):
     """sw.js ბილდის ნომრით ქეშის სახელში — ყოველი დეპლოი ძველ ქეშს ცვლის.
 
@@ -6913,7 +7070,7 @@ def _legacy_en_redirects(out):
     the current root-language URL and forwards the visitor there. Not in
     the sitemap; noindex; crawlable so the canonical is seen."""
     skip = set(LANGS) | {"assets", "data", "sitemaps", "en",
-            "account", "admin", "app", "trip", "business-card", "community"}
+            "account", "admin", "agent", "app", "trip", "business-card", "community"}
     made = 0
     for dirpath, dirnames, filenames in os.walk(out):
         rel = os.path.relpath(dirpath, out)
@@ -6967,7 +7124,9 @@ def main():
     # still cache indefinitely.
     hashed_sources = {"explorer.js", "planner.js", "auth.js", "booking.js", "analytics.js", "daytrip.js",
                       "community.js", "admin-bookings.js", "app.js", "app-mobile.js", "trip.js",
-                      "catalogue.js", "admin-fleet.js", "admin-common.js"}
+                      "catalogue.js", "admin-fleet.js", "admin-common.js",
+                      "agent-math.js", "agent.js", "admin-agents.js",
+                      "admin-rates.js", "xlsx.js"}
     for sdir, dst in (("static", os.path.join(out, "assets")),
                       ("admin", os.path.join(out, "admin"))):
         if os.path.isdir(sdir):
@@ -6997,7 +7156,10 @@ def main():
                     ("analytics.js", "analytics"), ("app.js", "app"),
                     ("daytrip.js", "daytrip"), ("assistant.js", "assistant"),
                     ("catalogue.js", "catalogue"), ("admin-fleet.js", "admin_fleet"),
-                    ("admin-common.js", "admin_common")):
+                    ("admin-common.js", "admin_common"),
+                    ("agent-math.js", "agent_math"), ("agent.js", "agent"),
+                    ("admin-agents.js", "admin_agents"),
+                    ("admin-rates.js", "admin_rates"), ("xlsx.js", "xlsx")):
         p = os.path.join("static", fn)
         if os.path.exists(p):
             write_hashed(out, fn, open(p, encoding="utf-8").read(), key)
@@ -7014,6 +7176,8 @@ def main():
                                           f"travel_{lang}")
     write(os.path.join(out, "admin", "bookings.html"), render_booking_admin())
     write(os.path.join(out, "admin", "fleet.html"), render_fleet_admin())
+    write(os.path.join(out, "admin", "agents.html"), render_agents_admin())
+    write(os.path.join(out, "agent", "index.html"), render_agent_page())
     up = os.path.join("static", "uploads")
     if os.path.isdir(up):
         shutil.copytree(up, os.path.join(out, "uploads"), dirs_exist_ok=True)

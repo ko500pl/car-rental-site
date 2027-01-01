@@ -514,14 +514,16 @@
   /* დღეების დათვლა და ტარიფის ბენდი — იგივე წესი, რაც პროგრამაშია. */
   function quoteFor(root) {
     var fd = new FormData(root);
-    var start = String(fd.get('start') || ''), end = String(fd.get('end') || '');
+    return quote(String(fd.get('car_slug') || ''), String(fd.get('start') || ''), String(fd.get('end') || ''));
+  }
+  /* თვითონ გათვლა, ფორმის გარეშე: დიალოგიც და აგენტის გვერდიც (agent.js) აქედან ითვლის. */
+  function quote(slug, start, end) {
     if (!validDate(start) || !validDate(end)) return null;
     var days = utcDays(start, end);
     if (days < 0) return null;
     /* იმავე დღეს დაბრუნება ერთი სრული დღეა, ერთდღიანი ტარიფით. */
     var last = days ? end : nextDay(start);
     days = days || 1;
-    var slug = String(fd.get('car_slug') || '');
     expireLive(slug);
     var c = ((window.FH_CFG || {}).cars || {})[slug];
     if (!c) return { days: days, slug: slug, start: start, end: end, rate: 0, rental: 0, deposit: 0, due: 0, peakNights: 0, seasonPercent: 0, seasonGel: 0 };
@@ -1098,8 +1100,9 @@
   /* გვერდზე დიალოგი არ არის — false, და გამომძახებელი სხვა გზას სთავაზობს. */
   var openPublic=function(){return false;};
   /* layered / manual / fresh / hidden / slugKey / pick — ნდობის წესი; ხელმისაწვდომია მხოლოდ იმისთვის, რომ
-     ტესტმა იგი catalogue.js-ისა და admin-fleet.js-ის ვარიანტებს შეადაროს. */
-  window.FH_BOOKING={open:function(opts){return openPublic(opts);},layered:layered,manual:manual,fresh:fresh,hidden:hidden,slugKey:slugKey,pick:pick};
+     ტესტმა იგი catalogue.js-ისა და admin-fleet.js-ის ვარიანტებს შეადაროს.
+     quote(slug, start, end) — დიალოგის ფასი FH_CFG.cars-ის მანქანაზე (სეზონი rental-შია). */
+  window.FH_BOOKING={open:function(opts){return openPublic(opts);},layered:layered,manual:manual,fresh:fresh,hidden:hidden,slugKey:slugKey,pick:pick,quote:quote};
   function bootInquiry(){document.querySelectorAll('[data-inquiry]').forEach(initInquiry);bootDialog();}
   function bootAll(){boot();bootInquiry();}
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootAll); else bootAll();

@@ -36,6 +36,16 @@ service cloud.firestore {
     function claimedBy(id, uid) {
       return get(/databases/$(database)/documents/bookingClaims/$(id)).data.uid == uid;
     }
+
+    // ── აგენტი: სასტუმროს რისეფშენი, რომელიც სტუმარს მანქანას უჯავშნის ────
+    // პარტნიორ კომპანიასთან საერთო არაფერი აქვს: მოთხოვნების დაფას ვერ ხედავს.
+    // agents/{uid} დოკუმენტს მხოლოდ admin წერს; გამორთული (active: false)
+    // ახალ გაყიდვას ვეღარ წერს. დოკუმენტის უქონლობა შეცდომაა, ანუ უარი.
+    function agentProfile() {
+      return get(/databases/$(database)/documents/agents/$(request.auth.uid)).data;
+    }
+    function agent() { return signedIn() && agentProfile().active == true; }
+
     function member(data) { return signedIn() && request.auth.uid in data.memberIds; }
 
     // ── ზომის ზღვრები (2026-12-27, აუდიტის S15) ──────────────────────────
@@ -379,6 +389,65 @@ service cloud.firestore {
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 120;
       allow delete: if admin();
+    }
+
+    // ── აგენტები და მათი გაყიდვები (2027-01-02) ──────────────────────────
+    // პროფილი და ორი პროცენტი. აგენტი მხოლოდ საკუთარს კითხულობს.
+    match /agents/{uid} {
+      allow read: if admin() || (signedIn() && request.auth.uid == uid);
+      allow write: if admin();
+    }
+
+    // გაყიდვის ჩანაწერი. id ჯავშნის id-ია და იწერება მასთან ერთად, ერთ
+    // batch-ში: ჯავშნის წესი ამის გამო არ შეცვლილა.
+    match /agentSales/{id} {
+      function saleShape(d) {
+        return d.keys().hasOnly(['uid','agentName','agentPlace','carSlug','carName','start','end','days','stdGel','soldGel','basePct','markupPct','created'])
+          && d.agentName is string && d.agentName.size() <= 120
+          && d.agentPlace is string && d.agentPlace.size() <= 160
+          && d.carSlug is string && d.carSlug.size() <= 80
+          && d.carName is string && d.carName.size() <= 120
+          && d.start is string && d.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.end is string && d.end.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.days is int && d.days >= 1 && d.days <= 365
+          && d.stdGel is number && d.stdGel > 0
+          && d.soldGel is number && d.soldGel >= d.stdGel && d.soldGel <= 1000000
+          && d.created == request.time;
+      }
+      // სახელი და ადგილი პროფილისაა: მფლობელის პანელი მათ აჩვენებს და აგენტი
+      // სხვის სახელს ვერ უნდა წერდეს.
+      function saleAgent(d, profile) {
+        return d.agentName == profile.name && d.agentPlace == profile.place;
+      }
+      // პროცენტს აგენტი ვერ ირჩევს: ორივე მის პროფილს უნდა უდრიდეს.
+      function saleRates(d, profile) {
+        return d.basePct is number && d.basePct == profile.basePct
+          && d.markupPct is number && d.markupPct == profile.markupPct;
+      }
+      // getAfter ხედავს ჯავშანს, როგორიც ამ batch-ის შემდეგ იქნება.
+      // `created == request.time` ამტკიცებს, რომ ის სწორედ ახლა იქმნება და
+      // ძველ ჯავშანს გაყიდვა უკან ვერ მიეწერება. თანხა, მანქანა და თარიღები
+      // ჯავშნისას უდრის: მფლობელი იმას ადასტურებს, რაზეც საკომისიო ითვლება.
+      function saleBooking(d, booking) {
+        return booking.uid == request.auth.uid
+          && booking.created == request.time
+          && booking.rentalGel == d.soldGel
+          && booking.carSlug == d.carSlug
+          && booking.carName == d.carName
+          && booking.start == d.start
+          && booking.end == d.end
+          && booking.days == d.days;
+      }
+      allow create: if agent() && owner(request.resource.data)
+        && saleShape(request.resource.data)
+        && saleAgent(request.resource.data, agentProfile())
+        && saleRates(request.resource.data, agentProfile())
+        && saleBooking(request.resource.data,
+             getAfter(/databases/$(database)/documents/bookings/$(id)).data);
+      // გამორთული აგენტიც ხედავს, რა გაყიდა და რა გადაუხადეს.
+      allow read: if admin() || owner(resource.data);
+      // გადახდის მონიშვნა (paidAt, paidBy, paidNote) და წაშლა — მხოლოდ ადმინი.
+      allow update, delete: if admin();
     }
 
     match /{document=**} { allow read, write: if false; }

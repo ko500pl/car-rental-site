@@ -287,6 +287,163 @@ async function check(label, expectAllow, p) {
   await check('მოგონებების 80 ფოტო', true, merge(tA, 'tripMemories/' + A + '_t1', { uid: A, tripId: 't1', photoUrls: Array.from({ length: 80 }, () => 'https://firebasestorage.googleapis.com/' + 'x'.repeat(250)) }, ['updated']));
   await check('შეფასება ფოტოთი (community.js)', true, create(tA, 'reviews/r2', { uid: A, authorName: '', subject: 'ყაზბეგი', rating: 5, text: 'შ'.repeat(3000), photoUrl: 'https://firebasestorage.googleapis.com/x' }, ['created']));
 
+  /* ── აგენტები (2027-01-02): სასტუმროს რისეფშენი, რომელიც სტუმარს მანქანას უჯავშნის ──
+     agents/{uid} — პროფილი და პროცენტები, წერს მხოლოდ ადმინი.
+     agentSales/{bookingId} — გაყიდვა, იწერება ჯავშანთან ერთად, ერთ batch-ში.
+     ყოველი DENY გამავალი ჩანაწერისგან ზუსტად ერთი რამით განსხვავდება. */
+  console.log('— აგენტები (agents): პროფილს და პროცენტს მხოლოდ ადმინი წერს');
+  const G = 'agentUser0000001', G2 = 'agentUser0000002', OFF = 'agentOff00000001', P = 'partnerUser00001', N = 'plainUser0000001';
+  const tG = token(G, {}, 'password'), tG2 = token(G2, {}, 'password'), tOff = token(OFF, {}, 'password'), tP = token(P, {}, 'password'), tN = token(N);
+  const profile = (over = {}) => Object.assign({ name: 'ნინო ბერიძე', place: 'სასტუმრო ამბასადორი, თბილისი', phone: '+995500000002', email: 'nino@example.com',
+    basePct: 10, markupPct: 50, active: true, note: '', createdAt: now, updatedAt: now, updatedBy: 'panel' }, over);
+  await check('მფლობელი აგენტს ამატებს', true, upsert(tOwner, 'agents/' + G, profile()));
+  await check('ტელეფონის ანგარიში აგენტს ამატებს (ათწილადი პროცენტი)', true, upsert(tPhone, 'agents/' + G2, profile({ name: 'გიორგი', basePct: 12.5, markupPct: 33.3 })));
+  await check('მფლობელი ასწორებს პროცენტს', true, update(tOwner, 'agents/' + G2, { basePct: 7.5 }));
+  await seed('agents/' + OFF, profile({ active: false }));
+  await seed('partners/' + P, { name: 'Beta Rent' });
+  await check('აგენტი საკუთარ პროფილს კითხულობს', true, read(tG, 'agents/' + G));
+  await check('ადმინი აგენტის პროფილს კითხულობს', true, read(tOwner, 'agents/' + G));
+  await check('ადმინი აგენტების სიას კითხულობს', true, list(tOwner, 'agents'));
+  await check('აგენტი სხვა აგენტის პროფილს ვერ კითხულობს', false, read(tG, 'agents/' + G2));
+  await check('აგენტი აგენტების სიას ვერ კითხულობს', false, list(tG, 'agents'));
+  await check('უცხო მომხმარებელი პროფილს ვერ კითხულობს', false, read(tN, 'agents/' + G));
+  await check('შესვლის გარეშე პროფილს ვერ კითხულობს', false, read(null, 'agents/' + G));
+  await check('უცხო თავის თავს აგენტად ვერ ქმნის', false, create(tN, 'agents/' + N, profile()));
+  await check('აგენტი საკუთარ პროცენტს ვერ ცვლის', false, update(tG, 'agents/' + G, { basePct: 90 }));
+  await check('აგენტი ზედნადების პროცენტს ვერ ცვლის', false, update(tG, 'agents/' + G, { markupPct: 100 }));
+  await check('გამორთული აგენტი თავს ვერ რთავს', false, update(tOff, 'agents/' + OFF, { active: true }));
+  await check('აგენტი საკუთარ პროფილს ვერ შლის', false, del(tG, 'agents/' + G));
+  await check('პარტნიორი კომპანია აგენტის პროფილს ვერ წერს', false, create(tP, 'agents/' + P, profile()));
+
+  console.log('— აგენტის გაყიდვა (agentSales): ჯავშანთან ერთად, ერთ batch-ში');
+  const guest = (uid, over = {}) => Object.assign({
+    uid, carSlug: 'toyota-prius', carName: 'Toyota Prius', start: '2027-01-25', end: '2027-01-28', days: 3,
+    dailyRateGel: 120, rentalGel: 360, depositGel: 300, paymentDueGel: 660, currency: 'GEL', status: 'pending', paymentStatus: 'required',
+    name: 'Hotel Guest', phone: '+49 170 0000000', pickup: 'სასტუმრო ამბასადორი', notes: 'აგენტი: ნინო ბერიძე — სასტუმრო ამბასადორი, თბილისი\nრეისი 21:40', lang: 'ka', source: 'site', priceSource: 'live' }, over);
+  const sale = (uid, over = {}) => Object.assign({
+    uid, agentName: 'ნინო ბერიძე', agentPlace: 'სასტუმრო ამბასადორი, თბილისი', carSlug: 'toyota-prius', carName: 'Toyota Prius',
+    start: '2027-01-25', end: '2027-01-28', days: 3, stdGel: 300, soldGel: 360, basePct: 10, markupPct: 50 }, over);
+  /* fresh: false = არსებობის პირობის გარეშე, როგორც batch.set(ref, data) წერს. */
+  const put = (path, data, fresh = true, ts = ['created']) => Object.assign({ update: { name: `${DB}/documents/${path}`, fields: fields(data) } },
+    fresh ? { currentDocument: { exists: false } } : {}, ts.length ? { updateTransforms: ts.map((f) => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' })) } : {});
+  const sell = (tok, id, uid, s = {}, b = {}) => commit(tok, [put('bookings/' + id, guest(uid, b), false), put('agentSales/' + id, sale(uid, s), false)]);
+  const mine = async (tok, col, uid, more = []) => {
+    const filters = [...(uid ? [{ fieldFilter: { field: { fieldPath: 'uid' }, op: 'EQUAL', value: val(uid) } }] : []), ...more];
+    const q = { from: [{ collectionId: col }] };
+    if (filters.length) q.where = { compositeFilter: { op: 'AND', filters } };
+    const r = await fetch(`${DOCS}:runQuery`, { method: 'POST', headers: hdr(tok), body: JSON.stringify({ structuredQuery: q }) });
+    return { ok: r.ok, status: r.status, body: (await r.text()).slice(0, 120).replace(/\s+/g, ' ') };
+  };
+  await check('აგენტი: ჯავშანი + გაყიდვა ერთად (სტანდარტულზე ძვირად)', true, sell(tG, 'ag1', G));
+  await check('სტანდარტულ ფასად (soldGel == stdGel)', true, sell(tG, 'ag2', G, { soldGel: 300 }, { dailyRateGel: 100, rentalGel: 300, paymentDueGel: 600 }));
+  await check('ათწილადი თანხა და პროცენტი, მეორე აგენტი', true, sell(tG2, 'ag3', G2, { agentName: 'გიორგი', stdGel: 298.5, soldGel: 300.75, basePct: 7.5, markupPct: 33.3 }, { dailyRateGel: 100.25, rentalGel: 300.75, paymentDueGel: 600.75 }));
+  await check('გაყიდვა batch-ში ჯავშანზე წინ (რიგს მნიშვნელობა არ აქვს)', true, commit(tG, [put('agentSales/ag4', sale(G)), put('bookings/ag4', guest(G))]));
+  const LONG = 'agentLong0000001';
+  await seed('agents/' + LONG, profile({ name: 'ნ'.repeat(120), place: 'თ'.repeat(160) }));
+  await check('უდიდესი: 365 დღე, 1 000 000 ₾, უგრძესი ტექსტები, ჯავშნის ყველა ველი', true, sell(token(LONG, {}, 'password'), 'ag5', LONG,
+    { agentName: 'ნ'.repeat(120), agentPlace: 'თ'.repeat(160), carSlug: 'a'.repeat(80), carName: 'ა'.repeat(120), end: '2028-01-25', days: 365, stdGel: 1, soldGel: 1000000 },
+    { carSlug: 'a'.repeat(80), carName: 'ა'.repeat(120), end: '2028-01-25', days: 365, dailyRateGel: 2739.73, rentalGel: 1000000, paymentDueGel: 1000300, notes: 'შ'.repeat(2000), name: 'გ'.repeat(120), phone: '1'.repeat(32),
+      drivers: 2, email: 'guest@example.com', dropoff: 'ა'.repeat(160), pickup: 'ა'.repeat(160), withDriver: false, flight: 'TK 386', pageUrl: 'https://rentup.ge/agent/' }));
+  await check('აგენტის ჩვეულებრივი ჯავშანი გაყიდვის გარეშე ისევ გადის', true, create(tG, 'bookings/agplain', guest(G), ['created']));
+
+  await check('გაყიდვა ჯავშნის გარეშე', false, create(tG, 'agentSales/ax1', sale(G), ['created']));
+  await check('ჯავშანი სხვა id-ზეა, ვიდრე გაყიდვა', false, commit(tG, [put('bookings/ax2', guest(G)), put('agentSales/ax2other', sale(G))]));
+  await seed('bookings/axForeign', guest(N, { created: now }));
+  await check('გაყიდვა სხვის ჯავშანზე', false, create(tG, 'agentSales/axForeign', sale(G), ['created']));
+  await check('გაყიდვა საკუთარ, მაგრამ ადრე შექმნილ ჯავშანზე (უკან დათარიღება)', false, create(tG, 'agentSales/agplain', sale(G), ['created']));
+  await check('გაყიდვა სხვა აგენტის სახელზე (uid)', false, commit(tG, [put('bookings/ax3', guest(G)), put('agentSales/ax3', sale(G2, { basePct: 7.5, markupPct: 33.3 }))]));
+  await check('basePct პროფილზე მეტია', false, sell(tG, 'ax4', G, { basePct: 11 }));
+  await check('markupPct პროფილზე მეტია', false, sell(tG, 'ax5', G, { markupPct: 51 }));
+  await check('basePct პროფილზე ნაკლებია', false, sell(tG, 'ax6', G, { basePct: 9 }));
+  await check('basePct ტექსტად', false, sell(tG, 'ax7', G, { basePct: '10' }));
+  await check('სხვა აგენტის პროცენტებით', false, sell(tG, 'ax8', G, { basePct: 7.5, markupPct: 33.3 }));
+  await check('soldGel სტანდარტულზე ნაკლებია', false, sell(tG, 'ax9', G, { stdGel: 360.01 }));
+  await check('stdGel ნულია', false, sell(tG, 'ax10', G, { stdGel: 0 }));
+  await check('stdGel უარყოფითია', false, sell(tG, 'ax11', G, { stdGel: -1 }));
+  await check('stdGel ტექსტად', false, sell(tG, 'ax12', G, { stdGel: '300' }));
+  await check('soldGel ტექსტად', false, sell(tG, 'ax13', G, { soldGel: '360' }));
+  await check('soldGel ჯავშნის rentalGel-ს არ ემთხვევა (გაბერილი საკომისიო)', false, sell(tG, 'ax14', G, { soldGel: 3600 }));
+  await check('გაყიდვის მანქანა ჯავშნისას არ ემთხვევა', false, sell(tG, 'ax15', G, { carSlug: 'other-car' }));
+  await check('გაყიდვის თარიღი ჯავშნისას არ ემთხვევა', false, sell(tG, 'ax16', G, { end: '2027-01-29' }));
+  await check('გაყიდვის დღეები ჯავშნისას არ ემთხვევა', false, sell(tG, 'ax17', G, { days: 4 }));
+  await check('ზედმეტი ველი', false, sell(tG, 'ax18', G, { commission: 999 }));
+  await check('paidAt შექმნისას', false, sell(tG, 'ax19', G, { paidAt: now }));
+  for (const f of ['uid', 'agentName', 'agentPlace', 'carSlug', 'carName', 'start', 'end', 'days', 'stdGel', 'soldGel', 'basePct', 'markupPct'])
+    await check('აკლია ' + f, false, commit(tG, [put('bookings/axm_' + f, guest(G)), put('agentSales/axm_' + f, without(sale(G), f))]));
+  await check('created-ის გარეშე', false, commit(tG, [put('bookings/ax20', guest(G)), put('agentSales/ax20', sale(G), true, [])]));
+  await check('created გუშინდელი თარიღით', false, commit(tG, [put('bookings/ax21', guest(G)), put('agentSales/ax21', sale(G, { created: { __ts: '2026-12-01T00:00:00Z' } }), true, [])]));
+  await check('agentName 121 სიმბოლო', false, sell(tG, 'ax22', G, { agentName: 'x'.repeat(121) }));
+  await check('agentPlace 161 სიმბოლო', false, sell(tG, 'ax23', G, { agentPlace: 'x'.repeat(161) }));
+  await check('agentName ტექსტი არ არის', false, sell(tG, 'ax24', G, { agentName: { a: 1 } }));
+  await check('carName 300 KB', false, sell(tG, 'ax25', G, { carName: big }));
+  await check('agentPlace სია', false, sell(tG, 'ax31', G, { agentPlace: [big] }));
+  await check('carName სია', false, sell(tG, 'ax32', G, { carName: [big] }));
+  await check('გაყიდვის დასაწყისი ჯავშნისას არ ემთხვევა', false, sell(tG, 'ax33', G, { start: '2027-01-24' }));
+  await check('სხვა აგენტის სახელით', false, sell(tG, 'ax36', G, { agentName: 'გიორგი' }));
+  await check('სხვა ადგილით', false, sell(tG, 'ax37', G, { agentPlace: 'სხვა სასტუმრო' }));
+  await check('გაყიდვის carName ჯავშნისას არ ემთხვევა', false, sell(tG, 'ax38', G, { carName: 'Toyota Corolla' }));
+  await check('არსებული საკუთარი ჯავშანი თავიდან + ახალი გაყიდვა ერთ batch-ში', false, sell(tG, 'agplain', G));
+  const NOACT = 'agentNoActive001', TXTACT = 'agentTextActive1';
+  await seed('agents/' + NOACT, without(profile(), 'active'));
+  await seed('agents/' + TXTACT, profile({ active: 'true' }));
+  await check('პროფილში active საერთოდ არ წერია', false, sell(token(NOACT), 'ax39', NOACT));
+  await check("პროფილში active ტექსტია ('true')", false, sell(token(TXTACT), 'ax40', TXTACT));
+  /* პროფილში შეცდომით ტექსტად ჩაწერილი პროცენტი: ტოლობა გავიდოდა, რიცხვის შემოწმება აჩერებს. */
+  const BADB = 'agentBadBase0001', BADM = 'agentBadMark0001';
+  await seed('agents/' + BADB, profile({ basePct: '10' }));
+  await seed('agents/' + BADM, profile({ markupPct: '50' }));
+  await check('პროფილშიც და გაყიდვაშიც basePct ტექსტია', false, sell(token(BADB), 'ax34', BADB, { basePct: '10' }));
+  await check('პროფილშიც და გაყიდვაშიც markupPct ტექსტია', false, sell(token(BADM), 'ax35', BADM, { markupPct: '50' }));
+  await check('გამორთული აგენტი', false, sell(tOff, 'ax26', OFF));
+  await check('მომხმარებელი agents დოკუმენტის გარეშე', false, sell(tN, 'ax27', N));
+  await check('პარტნიორი კომპანია agents დოკუმენტის გარეშე', false, sell(tP, 'ax28', P));
+  await check('შესვლის გარეშე', false, sell(null, 'ax29', G));
+  await check('უარყოფილი batch-იდან ჯავშანიც არ რჩება (ორივე ან არცერთი)', false, read('owner', 'bookings/ax4'));
+
+  console.log('— აგენტის გაყიდვა: ვინ კითხულობს და ვინ ცვლის');
+  await check('აგენტი საკუთარ გაყიდვას კითხულობს', true, read(tG, 'agentSales/ag1'));
+  await check('აგენტი საკუთარ გაყიდვებს ჩამოთვლის (where uid)', true, mine(tG, 'agentSales', G));
+  await check('აგენტი საკუთარ ჯავშნებს ჩამოთვლის (where uid)', true, mine(tG, 'bookings', G));
+  await check('ადმინი თვის გაყიდვებს ჩამოთვლის (created ფილტრით)', true, mine(tOwner, 'agentSales', null, [{ fieldFilter: { field: { fieldPath: 'created' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: '2026-01-01T00:00:00Z' } } }]));
+  await check('აგენტი სხვის გაყიდვას ვერ კითხულობს', false, read(tG, 'agentSales/ag3'));
+  await check('აგენტი სხვის გაყიდვებს ვერ ჩამოთვლის', false, mine(tG, 'agentSales', G2));
+  await check('აგენტი ყველა გაყიდვას ვერ ჩამოთვლის', false, list(tG, 'agentSales'));
+  await check('პარტნიორი გაყიდვას ვერ კითხულობს', false, read(tP, 'agentSales/ag1'));
+  await check('შესვლის გარეშე გაყიდვას ვერ კითხულობს', false, read(null, 'agentSales/ag1'));
+  await check('აგენტი გაყიდვას გადახდილად ვერ მონიშნავს', false, update(tG, 'agentSales/ag1', { paidAt: now, paidBy: 'panel' }));
+  await check('აგენტი თანხას ვერ ცვლის', false, update(tG, 'agentSales/ag1', { soldGel: 5000 }));
+  await check('აგენტი გაყიდვას ვერ შლის', false, del(tG, 'agentSales/ag1'));
+  await check('აგენტი არსებულ გაყიდვას თავიდან ვერ წერს (batch იმავე id-ზე)', false, sell(tG, 'ag1', G));
+  await check('ადმინი მონიშნავს გადახდილად', true, update(tOwner, 'agentSales/ag1', { paidAt: now, paidBy: 'panel', paidNote: 'ნაღდი' }));
+  await check('ადმინი მონიშვნას ხსნის', true, update(tOwner, 'agentSales/ag1', {}, ['paidAt', 'paidBy', 'paidNote']));
+  await check('ადმინი გაყიდვას შლის', true, del(tOwner, 'agentSales/ag2'));
+  await check('ადმინის გაყიდვის ჩანაწერის შექმნა (agents დოკუმენტის გარეშე)', false, sell(tOwner, 'ax30', OWNER));
+
+  console.log('— აგენტი პარტნიორი არ არის');
+  await seed('bookings/offer1', guest(N, { offerStage: 'open', created: now }));
+  await seed('bookingClaims/offerTaken', { uid: P, companyName: 'Beta Rent', claimedAt: now });
+  await check('პარტნიორი დაფაზე გამოტანილ მოთხოვნას კითხულობს (საკონტროლო)', true, read(tP, 'bookings/offer1'));
+  await check('აგენტი დაფაზე გამოტანილ მოთხოვნას ვერ კითხულობს', false, read(tG, 'bookings/offer1'));
+  await check('აგენტი სხვის ჯავშანს ვერ კითხულობს', false, read(tG, 'bookings/axForeign'));
+  await check('აგენტი სხვა აგენტის ჯავშანს ვერ კითხულობს', false, read(tG, 'bookings/ag3'));
+  await check('აგენტი ჯავშნების სიას ვერ კითხულობს', false, list(tG, 'bookings'));
+  await check('აგენტი დაფის მოთხოვნას ვერ იღებს', false, create(tG, 'bookingClaims/offer1', { uid: G, companyName: 'x' }, ['claimedAt']));
+  await check('აგენტი აღებულებს ვერ კითხულობს', false, read(tG, 'bookingClaims/offerTaken'));
+  await check('აგენტი კომპანიებს ვერ კითხულობს', false, read(tG, 'companies/' + PHONE));
+  await check('აგენტი საკუთარ ჯავშანს ვერ ადასტურებს', false, update(tG, 'bookings/ag1', { status: 'confirmed' }));
+  await check('აგენტი ჯავშნის თანხას ვერ ცვლის', false, update(tG, 'bookings/ag1', { rentalGel: 1 }));
+  await check('აგენტი ფასს ვერ ცვლის', false, upsert(tG, 'fleet/toyota-prius', { p1: 1 }));
+
+  /* ცნობილი ზღვარი: ჯავშნის წესი პატრონს მოლოდინში მყოფი მოთხოვნის წაშლას და იმავე id-ით
+     თავიდან შექმნას ადრეც აძლევდა. გაყიდვა ამ დროს ძველი რჩება, ამიტომ საკომისიო მხოლოდ
+     მაშინ ითვლება, როცა ჯავშნის `created` გაყიდვისას უდრის და rentalGel == soldGel. */
+  await check('აგენტი მოლოდინში მყოფ ჯავშანს შლის (არსებული წესი)', true, del(tG, 'bookings/ag4'));
+  await check('…და იმავე id-ით სხვა თანხით ქმნის (არსებული წესი; გაყიდვა ძველი რჩება)', true, create(tG, 'bookings/ag4', guest(G, { dailyRateGel: 10, rentalGel: 30, paymentDueGel: 330 }), ['created']));
+  const createdOf = async (path) => (await (await fetch(`${DOCS}/${path}`, { headers: hdr('owner') })).json()).fields?.created?.timestampValue;
+  const same = async (id) => { const b = await createdOf('bookings/' + id), s = await createdOf('agentSales/' + id); return { ok: !!b && b === s, body: '' }; };
+  await check('ერთ batch-ში შექმნილს `created` ზუსტად ერთი აქვს', true, same('ag5'));
+  await check('ჩანაცვლებული ჯავშნის `created` გაყიდვისას აღარ უდრის', false, same('ag4'));
+
   console.log(failed ? `\n${failed} / ${n} ჩავარდა` : `\nყველა ${n} გავიდა`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error('HARNESS ERROR', e); process.exit(2); });
