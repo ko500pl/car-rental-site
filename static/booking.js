@@ -1,21 +1,21 @@
 /* Static-first rental inquiry: contextual WhatsApp plus the Firestore booking request. */
 (function () {
   var TEXT = {
-    ka: { busy: "ამ თარიღებზე ეს მოდელი დაკავებული ჩანს — მოთხოვნას მაინც განვიხილავთ.", choose: "მიუთითეთ დაწყებისა და დასრულების თარიღები.", invalid: "დაბრუნების თარიღი დაწყებაზე ადრე ვერ იქნება.", day: "1 დღე", days: "დღე", rate: "დღიური ფასი", total: "ქირა", deposit: "დეპოზიტი", due: "გადასახდელი", login: "მოთხოვნის გასაგზავნად შედით ანგარიშში.", sending: "იგზავნება…", success: "მოთხოვნა მიღებულია. მალე დაგიკავშირდებით მანქანისა და დეტალების დასადასტურებლად.", failed: "მოთხოვნა ვერ გაიგზავნა. მოგვწერეთ WhatsApp-ზე ან დაგვირეკეთ — რაც შეავსეთ, აქვე რჩება.", queued: "მოთხოვნა ჯერ ვერ გაიგზავნა — კავშირი სუსტია. მოგვწერეთ WhatsApp-ზე ან დაგვირეკეთ. თუ ამ გვერდს ღიად დატოვებთ, კავშირის აღდგენისას მოთხოვნა თავადაც გაიგზავნება.", tooLong: "ერთ მოთხოვნაში მაქსიმუმ 365 ღამეა შესაძლებელი. შეამოკლეთ პერიოდი ან მოგვწერეთ WhatsApp-ზე.", season: "ივლის–აგვისტოს სეზონური {p}% უკვე ჩათვლილია ქირაში: {s}", seasonPart: "ივლის–აგვისტოს სეზონური {p}% უკვე ჩათვლილია ქირაში: {d} ღამიდან {n} ღამეზე, {s}", priceChanged: "ფასი ახლახან განახლდა. გთხოვთ, გადაამოწმოთ და თავიდან გაგზავნოთ.", recheck: "გაგზავნისას მონაცემები შეიცვალა. გთხოვთ, გადაამოწმოთ და თავიდან გაგზავნოთ.", errName: "ჩაწერეთ სახელი (მინიმუმ 2 ასო).", errPhone: "ჩაწერეთ ტელეფონის ნომერი ციფრებით (მინიმუმ 5 ციფრი).", errEmail: "შეამოწმეთ ელფოსტის მისამართი.", errPast: "ეს თარიღი უკვე გავიდა.", errLong: "ტექსტი ძალიან გრძელია, შეამოკლეთ.", unavailable: "ეს მანქანა ამჟამად მიუწვდომელია." },
-    en: { busy: "This model looks fully booked for these dates — we will still review your request.", choose: "Choose start and end dates.", invalid: "The return date can't be before the start date.", day: "1 day", days: "days", rate: "Daily rate", total: "Rental", deposit: "Deposit", due: "Payment due", login: "Sign in to send the request.", sending: "Sending…", success: "Request received. We'll contact you shortly to confirm the car and the details.", failed: "The request could not be sent. Message us on WhatsApp or call us — everything you typed is still here.", queued: "The request has not been sent yet — the connection is weak. Message us on WhatsApp or call us. If you keep this page open, the request will also send itself when the connection returns.", tooLong: "A single request can cover at most 365 nights. Shorten the period or message us on WhatsApp.", season: "The July–August seasonal {p}% is already included in the rental: {s}", seasonPart: "The July–August seasonal {p}% is already included in the rental: {n} of {d} nights, {s}", priceChanged: "The price was just updated. Please check it and send again.", recheck: "The details changed while sending. Please check them and send again.", errName: "Enter your name (at least 2 letters).", errPhone: "Enter a phone number in digits (at least 5).", errEmail: "Check the email address.", errPast: "This date has already passed.", errLong: "This text is too long, please shorten it.", unavailable: "This car is currently unavailable." },
-    ru: { busy: "Похоже, на эти даты эта модель занята — мы всё равно рассмотрим ваш запрос.", choose: "Укажите даты начала и окончания.", invalid: "Дата возврата не может быть раньше даты начала.", day: "1 дн.", days: "дн.", rate: "Цена в день", total: "Аренда", deposit: "Депозит", due: "К оплате", login: "Войдите, чтобы отправить запрос.", sending: "Отправка…", success: "Заявка получена. Мы скоро свяжемся с вами, чтобы подтвердить автомобиль и детали.", failed: "Не удалось отправить заявку. Напишите нам в WhatsApp или позвоните — всё, что вы ввели, сохранилось здесь.", season: "Сезонная надбавка июля–августа {p}% уже включена в стоимость аренды: {s}", seasonPart: "Сезонная надбавка июля–августа {p}% уже включена в стоимость аренды: {n} из {d} ночей, {s}", queued: "Заявка пока не отправлена — слабая связь. Напишите нам в WhatsApp или позвоните. Если оставить страницу открытой, заявка отправится сама, когда связь восстановится.", tooLong: "Одна заявка — не более 365 ночей. Сократите срок или напишите нам в WhatsApp.", priceChanged: "Цена только что обновилась. Проверьте её и отправьте ещё раз.", recheck: "Во время отправки данные изменились. Проверьте их и отправьте ещё раз.", errName: "Введите имя (не менее 2 букв).", errPhone: "Введите номер телефона цифрами (не менее 5).", errEmail: "Проверьте адрес эл. почты.", errPast: "Эта дата уже прошла.", errLong: "Текст слишком длинный, сократите его.", unavailable: "Этот автомобиль сейчас недоступен." },
-    fa: { busy: "به نظر می‌رسد این خودرو در این تاریخ‌ها رزرو شده است — با این حال درخواست شما را بررسی می‌کنیم.", choose: "تاریخ شروع و پایان را انتخاب کنید.", invalid: "تاریخ بازگشت نمی‌تواند پیش از تاریخ شروع باشد.", day: "یک روز", days: "روز", rate: "نرخ روزانه", total: "اجاره", deposit: "ودیعه", due: "مبلغ پرداخت", login: "برای ارسال درخواست وارد شوید.", sending: "در حال ارسال…", success: "درخواست شما دریافت شد. به‌زودی برای تأیید خودرو و جزئیات با شما تماس می‌گیریم.", failed: "درخواست ارسال نشد. در واتساپ به ما پیام بدهید یا تماس بگیرید — هر چه نوشته‌اید همین‌جا باقی مانده است.", season: "ضریب فصلی {p}% ژوئیه و اوت در مبلغ اجاره لحاظ شده است: {s}", seasonPart: "ضریب فصلی {p}% ژوئیه و اوت در مبلغ اجاره لحاظ شده است: {n} شب از {d} شب، {s}", queued: "درخواست هنوز ارسال نشده است — اتصال ضعیف است. در واتساپ به ما پیام بدهید یا تماس بگیرید. اگر این صفحه باز بماند، با برقراری اتصال، درخواست خودبه‌خود هم ارسال می‌شود.", tooLong: "هر درخواست حداکثر ۳۶۵ شب را پوشش می‌دهد. مدت را کوتاه‌تر کنید یا در واتساپ به ما پیام بدهید.", priceChanged: "قیمت همین حالا به‌روز شد. لطفاً آن را بررسی کنید و دوباره ارسال کنید.", recheck: "اطلاعات هنگام ارسال تغییر کرد. لطفاً بررسی کنید و دوباره ارسال کنید.", errName: "نام خود را وارد کنید (حداقل ۲ حرف).", errPhone: "شماره تلفن را با رقم وارد کنید (حداقل ۵ رقم).", errEmail: "نشانی ایمیل را بررسی کنید.", errPast: "این تاریخ گذشته است.", errLong: "متن خیلی طولانی است، کوتاه‌ترش کنید.", unavailable: "این خودرو در حال حاضر در دسترس نیست." },
-    he: { busy: "בתאריכים אלה הרכב נראה תפוס — נבדוק את הבקשה בכל מקרה.", choose: "בחרו תאריכי התחלה וסיום.", invalid: "תאריך ההחזרה לא יכול להיות לפני תאריך ההתחלה.", day: "יום אחד", days: "ימים", rate: "מחיר יומי", total: "השכרה", deposit: "פיקדון", due: "לתשלום", login: "יש להתחבר כדי לשלוח בקשה.", sending: "שולח…", success: "הבקשה התקבלה. ניצור איתך קשר בקרוב כדי לאשר את הרכב והפרטים.", failed: "לא הצלחנו לשלוח את הבקשה. כתבו לנו ב-WhatsApp או התקשרו — כל מה שמילאתם נשאר כאן.", season: "תוספת עונתית של {p}% ליולי–אוגוסט כבר כלולה במחיר ההשכרה: {s}", seasonPart: "תוספת עונתית של {p}% ליולי–אוגוסט כבר כלולה במחיר ההשכרה: {n} מתוך {d} לילות, {s}", queued: "הבקשה עדיין לא נשלחה — החיבור חלש. כתבו לנו ב-WhatsApp או התקשרו. אם תשאירו את הדף פתוח, הבקשה תישלח גם מעצמה כשהחיבור יחזור.", tooLong: "בקשה אחת יכולה לכלול עד 365 לילות. קצרו את התקופה או כתבו לנו ב-WhatsApp.", priceChanged: "המחיר התעדכן זה עתה. בדקו אותו ושלחו שוב.", recheck: "הפרטים השתנו בזמן השליחה. בדקו אותם ושלחו שוב.", errName: "הזינו שם (לפחות 2 אותיות).", errPhone: "הזינו מספר טלפון בספרות (לפחות 5).", errEmail: "בדקו את כתובת האימייל.", errPast: "התאריך הזה כבר עבר.", errLong: "הטקסט ארוך מדי, קצרו אותו.", unavailable: "הרכב הזה אינו זמין כרגע." },
-    ar: { busy: "في هذه التواريخ يبدو الطراز محجوزاً — سنراجع طلبك على أي حال.", choose: "اختر تاريخي البداية والنهاية.", invalid: "لا يمكن أن يكون تاريخ الإرجاع قبل تاريخ البدء.", day: "يوم واحد", days: "أيام", rate: "السعر اليومي", total: "الإيجار", deposit: "الوديعة", due: "المبلغ المستحق", login: "سجّل الدخول لإرسال الطلب.", sending: "جارٍ الإرسال…", success: "تم استلام طلبك. سنتواصل معك قريبًا لتأكيد السيارة والتفاصيل.", failed: "تعذّر إرسال الطلب. راسلنا عبر واتساب أو اتصل بنا — كل ما كتبته ما زال هنا.", season: "الزيادة الموسمية {p}% لشهري يوليو وأغسطس محتسبة ضمن الإيجار: {s}", seasonPart: "الزيادة الموسمية {p}% لشهري يوليو وأغسطس محتسبة ضمن الإيجار: {n} من {d} ليلة، {s}", queued: "لم يُرسل الطلب بعد — الاتصال ضعيف. راسلنا عبر واتساب أو اتصل بنا. إذا أبقيت هذه الصفحة مفتوحة، فسيُرسل الطلب تلقائيًا أيضًا عند عودة الاتصال.", tooLong: "يغطي الطلب الواحد 365 ليلة كحد أقصى. قصّر المدة أو راسلنا عبر واتساب.", priceChanged: "تم تحديث السعر للتو. يرجى التحقق منه ثم الإرسال مرة أخرى.", recheck: "تغيّرت البيانات أثناء الإرسال. يرجى التحقق منها ثم الإرسال مرة أخرى.", errName: "اكتب اسمك (حرفان على الأقل).", errPhone: "اكتب رقم الهاتف بالأرقام (5 أرقام على الأقل).", errEmail: "تحقق من عنوان البريد الإلكتروني.", errPast: "هذا التاريخ قد مضى.", errLong: "النص طويل جدًا، يرجى اختصاره.", unavailable: "هذه السيارة غير متاحة حاليًا." }
+    ka: { busy: "ამ თარიღებზე ეს მოდელი დაკავებული ჩანს — მოთხოვნას მაინც განვიხილავთ.", choose: "მიუთითეთ დაწყებისა და დასრულების თარიღები.", invalid: "დაბრუნების თარიღი დაწყებაზე ადრე ვერ იქნება.", day: "1 დღე", days: "დღე", rate: "დღიური ფასი", total: "ქირა", deposit: "დეპოზიტი", due: "გადასახდელი", login: "მოთხოვნის გასაგზავნად შედით ანგარიშში.", sending: "იგზავნება…", success: "მოთხოვნა მიღებულია. მალე დაგიკავშირდებით მანქანისა და დეტალების დასადასტურებლად.", failed: "მოთხოვნა ვერ გაიგზავნა. მოგვწერეთ WhatsApp-ზე ან დაგვირეკეთ — რაც შეავსეთ, აქვე რჩება.", queued: "მოთხოვნა ჯერ ვერ გაიგზავნა — კავშირი სუსტია. მოგვწერეთ WhatsApp-ზე ან დაგვირეკეთ. თუ ამ გვერდს ღიად დატოვებთ, კავშირის აღდგენისას მოთხოვნა თავადაც გაიგზავნება.", tooLong: "ერთ მოთხოვნაში მაქსიმუმ 365 ღამეა შესაძლებელი. შეამოკლეთ პერიოდი ან მოგვწერეთ WhatsApp-ზე.", season: "ივლის–აგვისტოს სეზონური {p}% უკვე ჩათვლილია ქირაში: {s}", seasonPart: "ივლის–აგვისტოს სეზონური {p}% უკვე ჩათვლილია ქირაში: {d} ღამიდან {n} ღამეზე, {s}", priceChanged: "ფასი ახლახან განახლდა. გთხოვთ, გადაამოწმოთ და თავიდან გაგზავნოთ.", recheck: "გაგზავნისას მონაცემები შეიცვალა. გთხოვთ, გადაამოწმოთ და თავიდან გაგზავნოთ.", errName: "ჩაწერეთ სახელი (მინიმუმ 2 ასო).", errPhone: "ჩაწერეთ ტელეფონის ნომერი ციფრებით (მინიმუმ 5 ციფრი).", errEmail: "შეამოწმეთ ელფოსტის მისამართი.", errPast: "ეს თარიღი უკვე გავიდა.", errLong: "ტექსტი ძალიან გრძელია, შეამოკლეთ.", unavailable: "ეს მანქანა ამჟამად მიუწვდომელია.", wayFee: "სხვა ქალაქში დატოვება: {s}", wayAsk: "სხვა ქალაქში დატოვების საფასური ოფისთან თანხმდება.", wayCheck: "საფასური მოწმდება…", wayTell: "მოგვწერეთ WhatsApp-ზეც, რომ მანქანას სხვა ქალაქში ტოვებთ — ეს მოთხოვნაში ვერ ჩაიწერა.", wayCity: "ქალაქი", errCity: "ჩაწერეთ ქალაქი (მინიმუმ 2 ასო)." },
+    en: { busy: "This model looks fully booked for these dates — we will still review your request.", choose: "Choose start and end dates.", invalid: "The return date can't be before the start date.", day: "1 day", days: "days", rate: "Daily rate", total: "Rental", deposit: "Deposit", due: "Payment due", login: "Sign in to send the request.", sending: "Sending…", success: "Request received. We'll contact you shortly to confirm the car and the details.", failed: "The request could not be sent. Message us on WhatsApp or call us — everything you typed is still here.", queued: "The request has not been sent yet — the connection is weak. Message us on WhatsApp or call us. If you keep this page open, the request will also send itself when the connection returns.", tooLong: "A single request can cover at most 365 nights. Shorten the period or message us on WhatsApp.", season: "The July–August seasonal {p}% is already included in the rental: {s}", seasonPart: "The July–August seasonal {p}% is already included in the rental: {n} of {d} nights, {s}", priceChanged: "The price was just updated. Please check it and send again.", recheck: "The details changed while sending. Please check them and send again.", errName: "Enter your name (at least 2 letters).", errPhone: "Enter a phone number in digits (at least 5).", errEmail: "Check the email address.", errPast: "This date has already passed.", errLong: "This text is too long, please shorten it.", unavailable: "This car is currently unavailable.", wayFee: "Leaving the car in another city: {s}", wayAsk: "The fee for leaving the car in another city is agreed with the office.", wayCheck: "Checking the fee…", wayTell: "Please tell us on WhatsApp too that you will leave the car in another city — the request could not record it.", wayCity: "City", errCity: "Enter the city (at least 2 letters)." },
+    ru: { busy: "Похоже, на эти даты эта модель занята — мы всё равно рассмотрим ваш запрос.", choose: "Укажите даты начала и окончания.", invalid: "Дата возврата не может быть раньше даты начала.", day: "1 дн.", days: "дн.", rate: "Цена в день", total: "Аренда", deposit: "Депозит", due: "К оплате", login: "Войдите, чтобы отправить запрос.", sending: "Отправка…", success: "Заявка получена. Мы скоро свяжемся с вами, чтобы подтвердить автомобиль и детали.", failed: "Не удалось отправить заявку. Напишите нам в WhatsApp или позвоните — всё, что вы ввели, сохранилось здесь.", season: "Сезонная надбавка июля–августа {p}% уже включена в стоимость аренды: {s}", seasonPart: "Сезонная надбавка июля–августа {p}% уже включена в стоимость аренды: {n} из {d} ночей, {s}", queued: "Заявка пока не отправлена — слабая связь. Напишите нам в WhatsApp или позвоните. Если оставить страницу открытой, заявка отправится сама, когда связь восстановится.", tooLong: "Одна заявка — не более 365 ночей. Сократите срок или напишите нам в WhatsApp.", priceChanged: "Цена только что обновилась. Проверьте её и отправьте ещё раз.", recheck: "Во время отправки данные изменились. Проверьте их и отправьте ещё раз.", errName: "Введите имя (не менее 2 букв).", errPhone: "Введите номер телефона цифрами (не менее 5).", errEmail: "Проверьте адрес эл. почты.", errPast: "Эта дата уже прошла.", errLong: "Текст слишком длинный, сократите его.", unavailable: "Этот автомобиль сейчас недоступен.", wayFee: "Возврат в другом городе: {s}", wayAsk: "Стоимость возврата в другом городе согласовывается с офисом.", wayCheck: "Проверяем стоимость…", wayTell: "Напишите нам и в WhatsApp, что вернёте автомобиль в другом городе, — в заявку это не записалось.", wayCity: "Город", errCity: "Укажите город (не менее 2 букв)." },
+    fa: { busy: "به نظر می‌رسد این خودرو در این تاریخ‌ها رزرو شده است — با این حال درخواست شما را بررسی می‌کنیم.", choose: "تاریخ شروع و پایان را انتخاب کنید.", invalid: "تاریخ بازگشت نمی‌تواند پیش از تاریخ شروع باشد.", day: "یک روز", days: "روز", rate: "نرخ روزانه", total: "اجاره", deposit: "ودیعه", due: "مبلغ پرداخت", login: "برای ارسال درخواست وارد شوید.", sending: "در حال ارسال…", success: "درخواست شما دریافت شد. به‌زودی برای تأیید خودرو و جزئیات با شما تماس می‌گیریم.", failed: "درخواست ارسال نشد. در واتساپ به ما پیام بدهید یا تماس بگیرید — هر چه نوشته‌اید همین‌جا باقی مانده است.", season: "ضریب فصلی {p}% ژوئیه و اوت در مبلغ اجاره لحاظ شده است: {s}", seasonPart: "ضریب فصلی {p}% ژوئیه و اوت در مبلغ اجاره لحاظ شده است: {n} شب از {d} شب، {s}", queued: "درخواست هنوز ارسال نشده است — اتصال ضعیف است. در واتساپ به ما پیام بدهید یا تماس بگیرید. اگر این صفحه باز بماند، با برقراری اتصال، درخواست خودبه‌خود هم ارسال می‌شود.", tooLong: "هر درخواست حداکثر ۳۶۵ شب را پوشش می‌دهد. مدت را کوتاه‌تر کنید یا در واتساپ به ما پیام بدهید.", priceChanged: "قیمت همین حالا به‌روز شد. لطفاً آن را بررسی کنید و دوباره ارسال کنید.", recheck: "اطلاعات هنگام ارسال تغییر کرد. لطفاً بررسی کنید و دوباره ارسال کنید.", errName: "نام خود را وارد کنید (حداقل ۲ حرف).", errPhone: "شماره تلفن را با رقم وارد کنید (حداقل ۵ رقم).", errEmail: "نشانی ایمیل را بررسی کنید.", errPast: "این تاریخ گذشته است.", errLong: "متن خیلی طولانی است، کوتاه‌ترش کنید.", unavailable: "این خودرو در حال حاضر در دسترس نیست.", wayFee: "بازگرداندن در شهر دیگر: {s}", wayAsk: "هزینهٔ بازگرداندن خودرو در شهر دیگر با دفتر هماهنگ می‌شود.", wayCheck: "در حال بررسی هزینه…", wayTell: "لطفاً در واتساپ هم به ما پیام بدهید که خودرو را در شهر دیگر بازمی‌گردانید — این مورد در درخواست ثبت نشد.", wayCity: "شهر", errCity: "نام شهر را وارد کنید (حداقل ۲ حرف)." },
+    he: { busy: "בתאריכים אלה הרכב נראה תפוס — נבדוק את הבקשה בכל מקרה.", choose: "בחרו תאריכי התחלה וסיום.", invalid: "תאריך ההחזרה לא יכול להיות לפני תאריך ההתחלה.", day: "יום אחד", days: "ימים", rate: "מחיר יומי", total: "השכרה", deposit: "פיקדון", due: "לתשלום", login: "יש להתחבר כדי לשלוח בקשה.", sending: "שולח…", success: "הבקשה התקבלה. ניצור איתך קשר בקרוב כדי לאשר את הרכב והפרטים.", failed: "לא הצלחנו לשלוח את הבקשה. כתבו לנו ב-WhatsApp או התקשרו — כל מה שמילאתם נשאר כאן.", season: "תוספת עונתית של {p}% ליולי–אוגוסט כבר כלולה במחיר ההשכרה: {s}", seasonPart: "תוספת עונתית של {p}% ליולי–אוגוסט כבר כלולה במחיר ההשכרה: {n} מתוך {d} לילות, {s}", queued: "הבקשה עדיין לא נשלחה — החיבור חלש. כתבו לנו ב-WhatsApp או התקשרו. אם תשאירו את הדף פתוח, הבקשה תישלח גם מעצמה כשהחיבור יחזור.", tooLong: "בקשה אחת יכולה לכלול עד 365 לילות. קצרו את התקופה או כתבו לנו ב-WhatsApp.", priceChanged: "המחיר התעדכן זה עתה. בדקו אותו ושלחו שוב.", recheck: "הפרטים השתנו בזמן השליחה. בדקו אותם ושלחו שוב.", errName: "הזינו שם (לפחות 2 אותיות).", errPhone: "הזינו מספר טלפון בספרות (לפחות 5).", errEmail: "בדקו את כתובת האימייל.", errPast: "התאריך הזה כבר עבר.", errLong: "הטקסט ארוך מדי, קצרו אותו.", unavailable: "הרכב הזה אינו זמין כרגע.", wayFee: "החזרה בעיר אחרת: {s}", wayAsk: "המחיר להחזרת הרכב בעיר אחרת נקבע בתיאום עם המשרד.", wayCheck: "בודקים את המחיר…", wayTell: "כתבו לנו גם ב-WhatsApp שתחזירו את הרכב בעיר אחרת — זה לא נרשם בבקשה.", wayCity: "עיר", errCity: "הזינו עיר (לפחות 2 אותיות)." },
+    ar: { busy: "في هذه التواريخ يبدو الطراز محجوزاً — سنراجع طلبك على أي حال.", choose: "اختر تاريخي البداية والنهاية.", invalid: "لا يمكن أن يكون تاريخ الإرجاع قبل تاريخ البدء.", day: "يوم واحد", days: "أيام", rate: "السعر اليومي", total: "الإيجار", deposit: "الوديعة", due: "المبلغ المستحق", login: "سجّل الدخول لإرسال الطلب.", sending: "جارٍ الإرسال…", success: "تم استلام طلبك. سنتواصل معك قريبًا لتأكيد السيارة والتفاصيل.", failed: "تعذّر إرسال الطلب. راسلنا عبر واتساب أو اتصل بنا — كل ما كتبته ما زال هنا.", season: "الزيادة الموسمية {p}% لشهري يوليو وأغسطس محتسبة ضمن الإيجار: {s}", seasonPart: "الزيادة الموسمية {p}% لشهري يوليو وأغسطس محتسبة ضمن الإيجار: {n} من {d} ليلة، {s}", queued: "لم يُرسل الطلب بعد — الاتصال ضعيف. راسلنا عبر واتساب أو اتصل بنا. إذا أبقيت هذه الصفحة مفتوحة، فسيُرسل الطلب تلقائيًا أيضًا عند عودة الاتصال.", tooLong: "يغطي الطلب الواحد 365 ليلة كحد أقصى. قصّر المدة أو راسلنا عبر واتساب.", priceChanged: "تم تحديث السعر للتو. يرجى التحقق منه ثم الإرسال مرة أخرى.", recheck: "تغيّرت البيانات أثناء الإرسال. يرجى التحقق منها ثم الإرسال مرة أخرى.", errName: "اكتب اسمك (حرفان على الأقل).", errPhone: "اكتب رقم الهاتف بالأرقام (5 أرقام على الأقل).", errEmail: "تحقق من عنوان البريد الإلكتروني.", errPast: "هذا التاريخ قد مضى.", errLong: "النص طويل جدًا، يرجى اختصاره.", unavailable: "هذه السيارة غير متاحة حاليًا.", wayFee: "الإرجاع في مدينة أخرى: {s}", wayAsk: "يتم الاتفاق مع المكتب على رسوم إرجاع السيارة في مدينة أخرى.", wayCheck: "جارٍ التحقق من الرسوم…", wayTell: "راسلنا أيضًا عبر واتساب بأنك ستعيد السيارة في مدينة أخرى — لم يُسجَّل ذلك في الطلب.", wayCity: "المدينة", errCity: "اكتب اسم المدينة (حرفان على الأقل)." }
   };
   /* WhatsApp-ის წერილი გვერდის ენაზე. */
   var WA_TEXT = {
-    ka: { hello: "გამარჯობა! მინდა მანქანის დაქირავება rentup.ge-დან.", car: "მანქანა", dates: "თარიღები", name: "სახელი", pickup: "აღების ადგილი" },
-    en: { hello: "Hello! I'd like to rent a car from rentup.ge.", car: "Car", dates: "Dates", name: "Name", pickup: "Pickup" },
-    ru: { hello: "Здравствуйте! Хочу арендовать автомобиль на rentup.ge.", car: "Автомобиль", dates: "Даты", name: "Имя", pickup: "Место получения" },
-    fa: { hello: "سلام! می‌خواهم از rentup.ge خودرو اجاره کنم.", car: "خودرو", dates: "تاریخ‌ها", name: "نام", pickup: "محل تحویل" },
-    he: { hello: "שלום! אני רוצה לשכור רכב דרך rentup.ge.", car: "רכב", dates: "תאריכים", name: "שם", pickup: "מקום איסוף" },
-    ar: { hello: "مرحبًا! أود استئجار سيارة من rentup.ge.", car: "السيارة", dates: "التواريخ", name: "الاسم", pickup: "مكان الاستلام" }
+    ka: { hello: "გამარჯობა! მინდა მანქანის დაქირავება rentup.ge-დან.", car: "მანქანა", dates: "თარიღები", name: "სახელი", pickup: "აღების ადგილი", way: "სხვა ქალაქში დატოვება", wayAsk: "თანხა შესათანხმებელია" },
+    en: { hello: "Hello! I'd like to rent a car from rentup.ge.", car: "Car", dates: "Dates", name: "Name", pickup: "Pickup", way: "Return in another city", wayAsk: "fee to be agreed" },
+    ru: { hello: "Здравствуйте! Хочу арендовать автомобиль на rentup.ge.", car: "Автомобиль", dates: "Даты", name: "Имя", pickup: "Место получения", way: "Возврат в другом городе", wayAsk: "сумма по согласованию" },
+    fa: { hello: "سلام! می‌خواهم از rentup.ge خودرو اجاره کنم.", car: "خودرو", dates: "تاریخ‌ها", name: "نام", pickup: "محل تحویل", way: "بازگرداندن در شهر دیگر", wayAsk: "هزینه با هماهنگی" },
+    he: { hello: "שלום! אני רוצה לשכור רכב דרך rentup.ge.", car: "רכב", dates: "תאריכים", name: "שם", pickup: "מקום איסוף", way: "החזרה בעיר אחרת", wayAsk: "המחיר בתיאום" },
+    ar: { hello: "مرحبًا! أود استئجار سيارة من rentup.ge.", car: "السيارة", dates: "التواريخ", name: "الاسم", pickup: "مكان الاستلام", way: "الإرجاع في مدينة أخرى", wayAsk: "الرسوم بالاتفاق" }
   };
   function n(v) { v = Number(v); return Number.isFinite(v) ? v : 0; }
   /* „1 დღე" ყველა ენას თავისი ფორმა აქვს; არაბულს ორისა და 11+-ისაც, ებრაულს ორისა. */
@@ -71,11 +71,21 @@
     return { start: start, end: end, days: days, rate: rate, deposit: deposit, rental: rental, due: rental + deposit };
   }
   function money(v) { return Math.round(v) + " ₾"; }
+  /* სხვა ქალაქში დატოვების საფასური თეთრებიანიც შეიძლება იყოს: ნაჩვენები და ჩაწერილი ერთია. */
+  function round2(v) { return Math.round(v * 100) / 100; }
+  function exact(v) { v = round2(v); return (v % 1 ? v.toFixed(2) : v) + " ₾"; }
+  function stripBidi(v) { return String(v || '').replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g, ''); }
   /* RTL გვერდზე „7–29" „29–7"-ად იხატება, „30+" — „+30"-ად: რიცხვებს უხილავი LRI…PDI
      ნიშნები სჭირდება, როგორც build.py-ს isolate_ranges-შია. LTR-ზე ტექსტი უცვლელია. */
   function ranges(s) {
     return document.documentElement.dir !== 'rtl' ? s :
       String(s).replace(/\d+(?:[.,:]\d+)*(?:[-–]\d+(?:[.,:]\d+)*)+%?|\d+\+/g, '\u2066$&\u2069');
+  }
+  /* „+150" RTL გვერდზე „150+"-ად იხატება — იგივე LRI…PDI, რაც ranges-შია. „₾" გარეთ რჩება:
+     იმავე მხარეს უნდა იდგეს, სადაც ხაზის დანარჩენ თანხებთან. */
+  function signed(v) {
+    var s = '+' + exact(v);
+    return document.documentElement.dir !== 'rtl' ? s : s.replace(/^\S+/, '\u2066$&\u2069');
   }
   function init(root) {
     var lang = root.dataset.lang || "en", t = TEXT[lang] || TEXT.en;
@@ -115,7 +125,7 @@
        ბმული თავიდანვე ცოცხალია და ფორმას მიჰყვება; whatsapp_click-ს
        analytics.js ნებისმიერ wa.me ბმულზე თავად წერს — აქ აღარ ვწერთ.
        `full` — ჩავარდნისა და წარმატების ბმული: სახელიც და ადგილიც. */
-    function waHref(full) {
+    function waHref(full, sent) {
       var w = WA_TEXT[lang], fd = new FormData(root), lines = [w.hello];
       function add(label, v) { v = String(v || '').trim(); if (v) lines.push(label + ': ' + v); }
       var s = String(fd.get('start') || ''), e = String(fd.get('end') || '');
@@ -123,8 +133,38 @@
       /* \u200E: არაბულ წერილში თარიღის რიცხვები უკუღმა დალაგდებოდა. */
       if (validDate(s)) add(w.dates, '\u200E' + s + (validDate(e) ? ' – ' + e : '') + '\u200E');
       if (full) { add(w.name, fd.get('name')); add(w.pickup, fd.get('pickup')); }
+      var x = sent || wayOf();
+      if (x) lines.push(w.way + (x.city ? ': ' + x.city : '') + (x.checking ? '' : ' (' + (x.known ? '+' + exact(x.gel) : w.wayAsk) + ')'));
       return 'https://wa.me/' + String((window.FH_CFG || {}).whatsapp || '').replace(/\D/g, '') +
         '?text=' + encodeURIComponent(lines.join('\n'));
+    }
+    /* ── მანქანას სხვა ქალაქში ტოვებს ──────────────────────────────────
+       null — ჩვეულებრივი მოთხოვნა: არც ტექსტი, არც ჩანაწერი არ იცვლება.
+       sentWay: რაც გაიგზავნა — დასტური სწორედ ამას ამბობს, თუნდაც თანხა მერე შეიცვალოს. */
+    var wayBox = root.querySelector('[data-oneway]'), wayNote = root.querySelector('[data-oneway-note]');
+    var waySum = root.querySelector('[data-oneway-sum]'), wayLabel = root.querySelector('[data-dropoff-label]');
+    var placeText = wayLabel ? wayLabel.textContent : '', lastWay = '', sentWay = null, lostWay = false;
+    function wayOf() {
+      var fd = new FormData(root);
+      if (!wayBox || fd.get('oneway') !== '1') return null;
+      var fee = oneWayFee();
+      return { city: stripBidi(fd.get('dropoff')).trim().slice(0, 160), known: fee.known, gel: fee.gel, checking: !!fee.checking };
+    }
+    function wayFigure(x) { return !x ? '' : x.known ? String(x.gel) : x.checking ? '…' : '?'; }
+    function wayText(x) { return x.known ? fill(t.wayFee, { s: signed(x.gel) }) : x.checking ? t.wayCheck : t.wayAsk; }
+    /* თანხა არჩევანთანაც წერია: ფასის ხაზი ტელეფონზე ამ დროს ეკრანს ზემოთაა. */
+    function drawWay(q) {
+      if (!wayBox) return;
+      if (wayOf()) askFees();   /* მხოლოდ აქ: ვინც სხვა ქალაქს არ ირჩევს, მისთვის ქსელი უცვლელია */
+      var x = wayOf(), input = root.querySelector('[name="dropoff"]');
+      lastWay = wayFigure(x);
+      wayLabel.textContent = x ? t.wayCity : placeText;
+      input.required = !!x;
+      wayNote.textContent = x ? wayText(x) : '';
+      wayNote.hidden = !x;
+      waySum.textContent = !x || !x.known || !q || q.days > MAX_DAYS ? '' :
+        wayText(x) + (q.rate > 0 ? ' · ' + t.due + ': ' + exact(q.due + x.gel) : '');
+      waySum.hidden = !waySum.textContent;
     }
     function syncLinks() { wa.href = waHref(false); failWa.href = waHref(true); }
     root.addEventListener('input', function (ev) {
@@ -133,6 +173,7 @@
          „დაბრუნება ადრეა"-საც ხსნის. */
       var name = ev && ev.target && ev.target.name;
       if (name) clearError(name);
+      if (name === 'oneway') { clearError('dropoff'); if (wayOf()) askFees(true); drawWay(lastQuote); syncLinks(); }
       if (name === 'start') clearError('end');
       /* რიგში ძველი ტექსტია: შესწორებული თავად არ გაიგზავნება. */
       if (status.textContent === t.queued) status.textContent = t.failed;
@@ -194,6 +235,7 @@
       if (phone.replace(/\D/g, '').length < 5 || phone.length > 32) err('phone', 'errPhone');
       if (email && (email.length > 160 || !/^[^\s@]+@[^\s@]+$/.test(email))) err('email', 'errEmail');
       if (v('pickup').length > 160) err('pickup', 'errLong');
+      if (wayOf() && size(stripBidi(v('dropoff')).trim()) < 2) err('dropoff', 'errCity');
       if (v('dropoff').length > 160) err('dropoff', 'errLong');
       if (v('notes').length > 2000) err('notes', 'errLong');
       return bad;
@@ -228,7 +270,8 @@
        იმ მანქანაზე ან დღეებზე დაწერდა, რომელზეც ღილაკი არავის დაუჭერია. */
     var lastQuote = null;
     function figureOf(q) { return [q.slug, q.start, q.end, q.rate, q.rental, q.deposit, q.due].join('|'); }
-    function drawQuote() {
+    function drawQuote() { var q = drawPrice(); drawWay(q); return q; }
+    function drawPrice() {
       if (!quoteBox) return null;
       var q = quoteFor(root);
       lastQuote = q;
@@ -287,6 +330,13 @@
       drawYoung();
       drawQuote();
     });
+    /* catalogue.js-მა სია წაიკითხა: საფასური იმავე სიაშია (`_fees`). გაგზავნისას — თვითონ გაგზავნა ამოწმებს. */
+    ['fh:fleet-hidden', 'fh:oneway-fee'].forEach(function (type) {
+      document.addEventListener(type, function () {
+        if (root.dataset.sending) return;
+        drawWay(lastQuote); syncLinks();
+      });
+    });
     drawYoung();
     drawQuote();
 
@@ -303,16 +353,25 @@
          analytics-ის შეცდომა უკვე მიღებულ მოთხოვნას „იგზავნება…"-ზე ტოვებდა. */
       var stats = window.RentUpAnalytics, params = {};
       try { if (stats) params = stats.bookingParams(root); } catch (e) { /* სტატისტიკა დადასტურებას არ აჩერებს */ }
-      var fd = new FormData(root), href = waHref(true);
+      var fd = new FormData(root), href = waHref(true, sentWay);
       done.querySelector('[data-done-text]').textContent = t.success;
       done.querySelector('[data-done-car]').textContent = String(fd.get('requested_car') || '');
       done.querySelector('[data-done-dates]').textContent = fd.get('start') + ' – ' + fd.get('end');
       done.querySelector('[data-done-wa]').href = href;
+      var doneWay = done.querySelector('[data-done-oneway]');
+      if (doneWay) {
+        /* წესებმა სრული ჩანაწერი არ მიიღო და მინიმალურში ქალაქის ადგილი არ არის:
+           „ჩაწერილია" ტყუილი იქნებოდა — კლიენტს WhatsApp-ზე ვაგზავნით. */
+        doneWay.textContent = !sentWay ? '' : lostWay ? t.wayTell : sentWay.city + ' · ' + wayText(sentWay);
+        doneWay.hidden = !sentWay;
+      }
+      sentWay = null;
       status.textContent = t.success;
       hideFail();
       forgetRequest(root);   /* შემდეგი ფორმა ახალი ჯავშანია */
       root.reset();
       if (quoteBox) quoteBox.textContent = '';
+      drawWay(null);
       syncLinks();
       /* ფორმის ადგილას — დადასტურების პანელი: ერთი პატარა სტრიქონი ღილაკის
          ქვეშ, დაცარიელებული ფორმის გვერდით, კლიენტს გამორჩებოდა. */
@@ -346,9 +405,9 @@
       function sameRequest() {
         return root.dataset.requestId === id && root.dataset.requestFp === fingerprintOf(root);
       }
-      pending.then(function () {
+      pending.then(function (how) {
         delete QUEUED[id];
-        if (sameRequest()) succeed(true);
+        if (sameRequest()) { lostWay = how === 'least'; succeed(true); }
       }, function () {
         delete QUEUED[id];
         if (sameRequest()) showFail(t.failed);
@@ -419,9 +478,13 @@
          და არა ლოდინის შედეგიდან: ტაიმერი და პასუხი ერთ ტიკში რომ დაემთხვეს,
          ან ლოდინისას მანქანა შეიცვალოს, ეტიკეტი მაინც იმ ფასს აღწერს,
          რომელიც ნამდვილად იწერება. */
-      var held = '';
-      var shown = lastQuote;
+      var held = '', wayHeld = false;
+      var shown = lastQuote, shownWay = lastWay;
+      sentWay = null; lostWay = false;
+      var feeAgain = wayOf() ? recheckFee() : null;
       liveWithin(String(new FormData(root).get('car_slug') || ''), LIVE_WAIT_MS)
+        .then(function () { return feeAgain; })
+        .then(function () { return wayOf() && wayOf().checking ? feesWait : null; })
         .then(function () {
           /* მოთხოვნა ჯერ არ გადაგვიცია: დამალულ მანქანას აქ ვხსნით და მეორე
              დაჭერას ველოდებით. ამის მერე მოსული პასუხი გაგზავნილს არ ცვლის. */
@@ -432,6 +495,10 @@
               ? t.priceChanged : t.recheck;
             return null;
           }
+          /* საფასურსაც იგივე წესი აქვს: რაც კლიენტს არ უნახავს, არ იწერება. */
+          var way = wayOf();
+          if (wayFigure(way) !== shownWay) { held = way && way.known ? t.priceChanged : t.recheck; wayHeld = true; return null; }
+          sentWay = way;
           if (q) {
             var res = LIVE_RES[q.slug];
             q.priceSource = (res && res.priced) ? 'live' : (q.rate > 0 ? 'built' : 'none');
@@ -443,8 +510,8 @@
              მუდმივია, ამიტომ დუბლი არ იქმნება) — ქვემოთ სწორედ ამას ვეუბნებით
              კლიენტს, და არა „ვერ გაიგზავნა"-ს. */
           rid = requestIdFor(root);
-          return Promise.race([sendToCloud(root, q, rid), late.promise])
-            .then(function () { cloud = true; });
+          return Promise.race([sendToCloud(root, q, rid, way), late.promise])
+            .then(function (how) { cloud = true; lostWay = how === 'least'; });
         })
         .catch(function (err) {
           console.warn('[booking] cloud:', err && (err.code || err.message));
@@ -465,7 +532,9 @@
              ამბობს, რომ გვერდი ღია უნდა დარჩეს. */
           if (held) {
             status.textContent = held;
-            if (quoteBox && quoteBox.scrollIntoView) quoteBox.scrollIntoView({ block: 'center' });
+            syncLinks();   /* ბმული იმავეს ამბობს, რასაც ეკრანი */
+            var at = wayHeld ? wayBox : quoteBox;
+            if (at && at.scrollIntoView) at.scrollIntoView({ block: 'center' });
             return;
           }
           if (cloud) { succeed(); return; }
@@ -570,8 +639,9 @@
   var MAX_DAYS = 365, MAX_SLUG = 80, MAX_CAR_NAME = 120;
   /* QUEUED: ვადა გავიდა, მაგრამ SENT-ში მდგარი ჩანაწერი ჯერ არც მიღებულა,
      არც უარყოფილა — ის SDK-ს რიგშია. */
+  /* LEAST: სერვერზე შეიძლება მხოლოდ მინიმალური ჩანაწერი იდოს — სხვა ქალაქი მასში არ წერია. */
   /* PHASE: სად გაჩერდა გაგზავნა — 'sdk' (Firebase ვერ ჩაიტვირთა), 'auth', 'write'. */
-  var SENT = {}, RETRY = {}, QUEUED = {}, PHASE = {};
+  var SENT = {}, RETRY = {}, QUEUED = {}, PHASE = {}, LEAST = {};
   function newRequestId() {
     var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     var out = '', bytes = null, c = window.crypto;
@@ -600,7 +670,7 @@
   }
   function forgetRequest(root) {
     var id = root.dataset.requestId;
-    if (id) { delete SENT[id]; delete RETRY[id]; delete QUEUED[id]; delete PHASE[id]; }
+    if (id) { delete SENT[id]; delete RETRY[id]; delete QUEUED[id]; delete PHASE[id]; delete LEAST[id]; }
     delete root.dataset.requestId;
     delete root.dataset.requestFp;
   }
@@ -621,12 +691,17 @@
     return 'network';
   }
 
-  function sendToCloud(root, q, requestId) {
-    /* იგივე ნომრის ჩაწერა უკვე გზაშია (ან დასრულდა) — ახალს არ ვაგზავნით,
-       იმავეს ვუცდით. ოფლაინში ჩაწერა SDK-ს რიგშია და მეორე დაჭერამ მეორე
-       ასლი რიგში არ უნდა ჩადოს. */
-    if (SENT[requestId]) return SENT[requestId];
-    var fd = new FormData(root);
+  /* ოფისის ხაზი შენიშვნაში, ყოველთვის ქართულად: ტელეფონის აპი ახალ ველებს ვერ ხედავს და
+     გადასახდელი ქირაზე მეტი აუხსნელად გამოჩნდებოდა. `head` — აგენტის ხაზი (ის პირველია).
+     წესის ზღვარი 2000-ია: იჭრება მხოლოდ კლიენტის ტექსტი. */
+  function oneWayNotes(head, way, note) {
+    var line = (head ? head + '\n' : '') + 'სხვა ქალაქში დატოვება: ' + way.city + ' — ' + (way.known ? '+' + exact(way.gel) : 'თანხა შესათანხმებელია');
+    note = String(note || '').trim();
+    return note ? (line + '\n' + note).slice(0, 2000).replace(/[\uD800-\uDBFF]$/, '') : line;
+  }
+  /* ჯავშნის დოკუმენტი — სუფთა ფუნქცია: წესების ემულატორიც სწორედ ამას ამოწმებს
+     (scripts/agent_batch_emulator_test.mjs). `fd` — get(ველი); by — { uid, created, lang, pageUrl }. */
+  function documentOf(fd, q, way, by) {
     /* მანქანის გარეშე გახსნილი დიალოგიც იწერება — მოდელს გამქირავებელი
        ირჩევს პროგრამაში. დაკარგული მოთხოვნა უარესია, ვიდრე არასრული. */
     var slug = String(fd.get('car_slug') || '') || 'any';
@@ -634,6 +709,67 @@
        სამუდამოდ უარყოფილი იქნებოდა და მოთხოვნა დაიკარგებოდა; 'any'-ით კი
        იგზავნება და მოდელს (carName-ით) პატრონი ისედაც ხედავს. */
     if (slug.length > MAX_SLUG) slug = 'any';
+    var doc = {
+      uid: by.uid,
+      carSlug: slug,
+      carName: String(fd.get('requested_car') || '').slice(0, MAX_CAR_NAME),
+      start: String(fd.get('start') || ''),
+      end: String(fd.get('end') || ''),
+      days: q ? q.days : 1,
+      drivers: 1,
+      dailyRateGel: q ? q.rate : 0,
+      rentalGel: q ? q.rental : 0,
+      depositGel: q ? q.deposit : 0,
+      paymentDueGel: q ? q.due : 0,
+      priceSource: (q && (q.priceSource === 'live' || q.priceSource === 'built')) ? q.priceSource : 'none',
+      currency: 'GEL',
+      status: 'pending',
+      paymentStatus: 'required',
+      created: by.created,
+      name: String(fd.get('name') || '').trim().slice(0, 120),
+      phone: cleanPhone(fd.get('phone')).slice(0, 32),
+      email: String(fd.get('email') || '').slice(0, 160),
+      pickup: String(fd.get('pickup') || '').slice(0, 160),
+      dropoff: String(fd.get('return_location') || fd.get('dropoff') || '').slice(0, 160),
+      withDriver: fd.get('with_driver') ? true : false,
+      notes: String(fd.get('notes') || '').slice(0, 2000),
+      lang: by.lang,
+      source: 'site',
+      pageUrl: String(by.pageUrl).slice(0, 400)
+    };
+    /* მხოლოდ მაშინ, როცა კლიენტმა სხვა ქალაქი აირჩია. თანხა ქირის ნაწილი არ არის. */
+    if (way) {
+      doc.dropoff = way.city;
+      doc.oneWay = true;
+      doc.notes = oneWayNotes('', way, doc.notes);
+      if (way.known) {
+        doc.oneWayGel = way.gel;
+        /* ფასის გარეშე მანქანაზე ჯამში მარტო საფასური დარჩებოდა და ქირის ფასად წაიკითხებოდა. */
+        if (doc.rentalGel > 0) doc.paymentDueGel = round2(doc.paymentDueGel + way.gel);
+      }
+    }
+    return doc;
+  }
+  function leastOf(doc) {
+    /* მხოლოდ ის, რასაც create წესი ითხოვს (hasAll + created), და ენა. თუ წესები
+       სრულ ჩანაწერს უარყოფს — მაგალითად საიტს ახალი ველი აქვს, წესებს კი
+       ჯერ არა (ასე იკარგებოდა ყველა ჯავშანი 18 ოქტომბრიდან 26 დეკემბრამდე) —
+       სახელი, ტელეფონი, მანქანა და თარიღები მაინც მიდის. */
+    var least = {};
+    ['uid', 'carSlug', 'start', 'end', 'days', 'name', 'phone', 'status', 'paymentStatus', 'created']
+      .forEach(function (k) { least[k] = doc[k]; });
+    /* ენა სავალდებულო არ არის, მაგრამ პატრონს უთხრის, რომელ ქვეყანაში რეკავს;
+       წესები მხოლოდ ჩვენს ექვს ენას იღებს. */
+    if (TEXT[doc.lang]) least.lang = doc.lang;
+    return least;
+  }
+
+  function sendToCloud(root, q, requestId, way) {
+    /* იგივე ნომრის ჩაწერა უკვე გზაშია (ან დასრულდა) — ახალს არ ვაგზავნით,
+       იმავეს ვუცდით. ოფლაინში ჩაწერა SDK-ს რიგშია და მეორე დაჭერამ მეორე
+       ასლი რიგში არ უნდა ჩადოს. */
+    if (SENT[requestId]) return SENT[requestId];
+    var fd = new FormData(root);
     PHASE[requestId] = 'sdk';
     var load = window.FH && typeof window.FH.firebase === 'function'
       ? window.FH.firebase() : Promise.reject(new Error('no firebase'));
@@ -648,45 +784,9 @@
         : M.auth.signInAnonymously(auth).then(function (c) { return c.user; });
       return signed.then(function (user) {
         PHASE[requestId] = 'write';
-        var doc = {
-          uid: user.uid,
-          carSlug: slug,
-          carName: String(fd.get('requested_car') || '').slice(0, MAX_CAR_NAME),
-          start: String(fd.get('start') || ''),
-          end: String(fd.get('end') || ''),
-          days: q ? q.days : 1,
-          drivers: 1,
-          dailyRateGel: q ? q.rate : 0,
-          rentalGel: q ? q.rental : 0,
-          depositGel: q ? q.deposit : 0,
-          paymentDueGel: q ? q.due : 0,
-          priceSource: (q && (q.priceSource === 'live' || q.priceSource === 'built')) ? q.priceSource : 'none',
-          currency: 'GEL',
-          status: 'pending',
-          paymentStatus: 'required',
-          created: M.db.serverTimestamp(),
-          name: String(fd.get('name') || '').trim().slice(0, 120),
-          phone: cleanPhone(fd.get('phone')).slice(0, 32),
-          email: String(fd.get('email') || '').slice(0, 160),
-          pickup: String(fd.get('pickup') || '').slice(0, 160),
-          dropoff: String(fd.get('return_location') || fd.get('dropoff') || '').slice(0, 160),
-          withDriver: fd.get('with_driver') ? true : false,
-          notes: String(fd.get('notes') || '').slice(0, 2000),
-          lang: root.dataset.lang || 'en',
-          source: 'site',
-          pageUrl: location.href.slice(0, 400)
-        };
+        var doc = documentOf(fd, q, way, { uid: user.uid, created: M.db.serverTimestamp(), lang: root.dataset.lang || 'en', pageUrl: location.href });
         var ref = M.db.doc(db, 'bookings', requestId);
-        /* მხოლოდ ის, რასაც create წესი ითხოვს (hasAll + created), და ენა. თუ წესები
-           სრულ ჩანაწერს უარყოფს — მაგალითად საიტს ახალი ველი აქვს, წესებს კი
-           ჯერ არა (ასე იკარგებოდა ყველა ჯავშანი 18 ოქტომბრიდან 26 დეკემბრამდე) —
-           სახელი, ტელეფონი, მანქანა და თარიღები მაინც მიდის. */
-        var least = {};
-        ['uid', 'carSlug', 'start', 'end', 'days', 'name', 'phone', 'status', 'paymentStatus', 'created']
-          .forEach(function (k) { least[k] = doc[k]; });
-        /* ენა სავალდებულო არ არის, მაგრამ პატრონს უთხრის, რომელ ქვეყანაში რეკავს;
-           წესები მხოლოდ ჩვენს ექვს ენას იღებს. */
-        if (TEXT[doc.lang]) least.lang = doc.lang;
+        var least = leastOf(doc);
         /* არის თუ არა ეს ჯავშანი უკვე სერვერზე? მხოლოდ სერვერიდან წაკითხული
            ადასტურებს: `fromCache` ჩვენსავე რიგში მდგარი ჩანაწერია. წესები
            არარსებული დოკუმენტის წაკითხვას კრძალავს, ამიტომ უარყოფა „არა"-ა;
@@ -704,18 +804,20 @@
            ან წესებმა შიგთავსი არ მიიღო — მაშინ ერთხელ, იმავე ნომრით,
            მინიმალურს ვცდით. „არ ვიცით" წარმატებად მხოლოდ მაშინ ითვლება, თუ
            წინა ცდა სერვერამდე შეიძლებოდა მისულიყო (RETRY). */
+        function ok() { return LEAST[requestId] ? 'least' : null; }
         function write(data, last) {
-          return M.db.setDoc(ref, data).then(null, function (e) {
+          if (last) LEAST[requestId] = 1;
+          return M.db.setDoc(ref, data).then(ok, function (e) {
             if (!(e && e.code === 'permission-denied')) throw e;
             return exists().then(function (a) {
-              if (a === 'yes' || (a === 'unknown' && RETRY[requestId])) return null;
+              if (a === 'yes' || (a === 'unknown' && RETRY[requestId])) return ok();
               if (last) throw e;
               return write(least, true);
             });
           });
         }
         if (!RETRY[requestId]) return write(doc, false);
-        return exists().then(function (a) { return a === 'yes' ? null : write(doc, false); });
+        return exists().then(function (a) { return a === 'yes' ? ok() : write(doc, false); });
       });
     });
     SENT[requestId] = p;
@@ -837,6 +939,101 @@
   }
   function hiddenCar(slug){ return hidden((LIVE_RES[slug] || {}).fleet, SETTINGS); }
   function freshDoc(doc){ return fresh(doc, TRUST_MS, SETTINGS); }
+  /* ── სხვა ქალაქში დატოვების საფასური: fleet/_fees ────────────────────
+     თანხას მხოლოდ პატრონი წერს (აპი ან პანელი) და ნდობის წესი იგივეა, რაც ფასზე.
+     უცნობი, ძველი, ნული ან ტექსტი — „ვერ ვიტყვით": ნაგულისხმევი ციფრი არ არსებობს.
+     fresh საათს თვითონ კითხულობს, ამიტომ `nowMs` ფანჯარას წევს და არა წესს.
+     100000 — წესების ზღვარი: მეტს ჩანაწერი ვერ გაივლიდა. */
+  function oneWayFrom(feesDoc, settings, nowMs) {
+    var d = layered(feesDoc, settings), none = { known: false, gel: 0 };
+    if (!fresh(d, TRUST_MS - ((nowMs === undefined ? Date.now() : nowMs) - Date.now()), settings)) return none;
+    var v = d.oneWayGel;
+    return typeof v === 'number' && isFinite(v) && v > 0 && v <= 100000 ? { known: true, gel: round2(v) } : none;
+  }
+  /* ჯერ იმ სიიდან, რომელსაც გვერდი ისედაც კითხულობს (catalogue.js-ის ტაბის ქეში, variants-ის
+     სია). გვერდების უმეტესობაზე სია არ იკითხება — მაშინ, და მხოლოდ სხვა ქალაქის არჩევისას,
+     ერთი დოკუმენტი: fleet/_fees (და _settings, თუ ჯერ არ წაგვიკითხავს). შედეგი ტაბში 5 წუთს
+     ინახება, როგორც სია. */
+  var FEES = null, feesOnce = null, feesWait = null, feesChecking = false, feesFailed = false;
+  var FEES_KEY = 'rentup.fees.v1', FEES_MS = 5 * 60 * 1000;
+  /* _settings-ზე პასუხი მივიღეთ („არ არსებობს"-იც პასუხია). SETTINGS === null ამას არ ამბობს. */
+  var settingsRead = false;
+  /* sure — ვიცით თუ არა, ჩართულია ტელეფონი: სიაში `_settings` ყოველთვის ჩანს, თუ არსებობს. */
+  function seeList(docs, at, sure) {
+    var out = { fees: null, settings: null, at: at, sure: sure };
+    docs.forEach(function (d) {
+      var id = String((d && d.name) || '').split('/').pop();
+      if (id === '_fees') out.fees = fsDoc(d); else if (id === '_settings') out.settings = fsDoc(d);
+    });
+    FEES = out;
+  }
+  function tabDocs(key) {
+    try {
+      var c = JSON.parse(window.sessionStorage.getItem(key)), age = Date.now() - c.at;
+      if (age >= 0 && age < FEES_MS && Array.isArray(c.docs)) return c;
+    } catch (e) { /* ქეში არ არის */ }
+    return null;
+  }
+  function tabList() { var c = tabDocs('rentup.fleet.v1'); return c && c.docs; }
+  function oneWayFee() {
+    var c = tabDocs('rentup.fleet.v1') || (FEES ? null : tabDocs(FEES_KEY));
+    if (c && !(FEES && FEES.at > c.at)) seeList(c.docs, c.at, true);
+    if (FEES) return oneWayFrom(FEES.fees, SETTINGS || FEES.settings, Date.now());
+    return { known: false, gel: 0, checking: feesChecking };
+  }
+  function documentsUrl() {
+    return 'https://firestore.googleapis.com/v1/projects/' + (window.FH_CFG || {}).projectId + '/databases/(default)/documents/';
+  }
+  function readDoc(id) {
+    return fetch(documentsUrl() + 'fleet/' + id).then(function (r) {
+      if (r.ok) return r.json();
+      if (r.status === 404) return { name: 'fleet/' + id };   /* „არ არსებობს" პასუხია: პატრონს თანხა არ უწერია */
+      throw new Error('fees ' + r.status);
+    });
+  }
+  function keepFee(raw) {
+    var d = fsDoc(raw), web = d && d.web, sure = settingsRead || !!(FEES && FEES.sure), settings = SETTINGS || (FEES && FEES.settings);
+    /* `_settings` ვერ წავიკითხეთ, ანუ ჩართულია თუ არა ტელეფონი — არ ვიცით. ხელით ჩაწერილი
+       მხოლოდ მაშინ ითქმის, თუ მასზე ახალი აპის ჩანაწერი არ არის: ის შეიძლება უკვე შეცვლილი იყოს. */
+    if (!sure && (!(web && isFinite(Date.parse(web.at))) || Date.parse(d.updatedAt) > Date.parse(web.at))) { var e = new Error('settings'); e.unsure = true; throw e; }
+    var docs = [raw, { name: 'fleet/_settings', fields: { phoneLive: { booleanValue: phoneLive(settings) } } }];
+    seeList(docs, Date.now(), sure);
+    if (sure) try { window.sessionStorage.setItem(FEES_KEY, JSON.stringify({ at: FEES.at, docs: docs })); } catch (e) { /* ქეშის გარეშეც მუშაობს */ }
+  }
+  /* `again` — კლიენტმა არჩევანი თავიდან გააკეთა: ჩავარდნილს კიდევ ერთხელ ვცდით. */
+  function askFees(again) {
+    oneWayFee();
+    if (FEES || (feesOnce && !(again && feesFailed)) || !(window.FH_CFG || {}).projectId || typeof fetch !== 'function') return;
+    settingsOnce = settingsOnce || readDoc('_settings').then(function (j) { settingsRead = true; SETTINGS = fsDoc(j); }).catch(function () { settingsOnce = null; });
+    feesFailed = false; feesChecking = true;
+    var run = feesOnce = Promise.all([readDoc('_fees'), settingsOnce]).then(function (a) {
+      if (!FEES) keepFee(a[0]);               /* სია ამასობაში მოვიდა — ის რჩება */
+    }).catch(function () { feesFailed = true; }).then(tell);
+    function tell() {
+      if (feesOnce !== run) return;
+      feesChecking = false;
+      document.dispatchEvent(new CustomEvent('fh:oneway-fee'));
+    }
+    feesWait = new Promise(function (done) {
+      var timer = setTimeout(function () { tell(); done(); }, LIVE_WAIT_MS);
+      run.then(function () { clearTimeout(timer); done(); });
+    });
+  }
+  /* გაგზავნისას: გვერდი ღია დარჩა და თანხა 5 წუთზე ადრეა წაკითხული — ერთხელ ვამოწმებთ.
+     ვერ წაიკითხა ან 3 წამში არ მოვიდა — რჩება ის, რაც კლიენტმა ნახა; დაგვიანებული პასუხი
+     უკვე გაგზავნილს არ ცვლის. */
+  function recheckFee() {
+    oneWayFee();
+    if (!FEES || Date.now() - FEES.at < FEES_MS || !(window.FH_CFG || {}).projectId || typeof fetch !== 'function') return Promise.resolve();
+    return new Promise(function (done) {
+      var over = false, timer = setTimeout(function () { over = true; done(); }, LIVE_WAIT_MS);
+      readDoc('_fees').then(function (raw) { if (!over) keepFee(raw); }).catch(function (e) {
+        /* ქსელი ჩავარდა — რჩება ნაჩვენები; აპმა კი ამასობაში გამოაქვეყნა და გადამრთველი უცნობია — თანხა აღარ ვიცით. */
+        if (e && e.unsure && !over) FEES = { fees: null, settings: null, at: Date.now(), sure: false };
+      })
+        .then(function () { clearTimeout(timer); done(); });
+    });
+  }
   /* ცოცხალ ფასს ველოდებით, მაგრამ არა უსასრულოდ: ტუნელში მყოფ ტელეფონს
      fetch არასოდეს დაუბრუნდება, ფორმა კი „იგზავნება…"-ზე არ უნდა გაჩერდეს.
      fetchLive-ის დაქეშილ promise-ს არ ვეხებით — დაგვიანებული პასუხი ისევ
@@ -878,15 +1075,12 @@
      მხოლოდ ჩართულ ტელეფონზე: პანელი ყოველთვის ზუსტ მისამართზე წერს. */
   var listOnce = null;
   function variants(slug, base, missing){
-    var docs = null;
-    try {
-      var c = JSON.parse(window.sessionStorage.getItem('rentup.fleet.v1')), age = Date.now() - c.at;
-      if (age >= 0 && age < 5 * 60 * 1000 && Array.isArray(c.docs)) docs = c.docs;
-    } catch (e) { /* ქეში არ არის */ }
+    var docs = tabList();
     if (!docs && !missing) return Promise.resolve([]);
     if (!docs) {
       listOnce = listOnce || fetch(base + 'fleet?pageSize=300')
-        .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(json){ if (json && json.documents) seeList(json.documents, Date.now(), true); return json; }).catch(function(){ return null; });
     }
     return (docs ? Promise.resolve({ documents: docs }) : listOnce).then(function(json){
       return ((json && json.documents) || []).map(function(d){
@@ -905,11 +1099,13 @@
     if (LIVE[slug]) return LIVE[slug];
     var pid = (window.FH_CFG || {}).projectId;
     if (!pid || typeof fetch !== 'function') return Promise.resolve(null);
-    var base = 'https://firestore.googleapis.com/v1/projects/' + pid +
-      '/databases/(default)/documents/';
+    var base = documentsUrl();
     function grab(col, id){
       return fetch(base + col + '/' + encodeURIComponent(id || slug))
-        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(r){
+          if (id === '_settings') settingsRead = r.ok || r.status === 404;
+          return r.ok ? r.json() : null;
+        })
         .then(fsDoc)
         .catch(function(){ return null; });
     }
@@ -1102,7 +1298,7 @@
   /* layered / manual / fresh / hidden / slugKey / pick — ნდობის წესი; ხელმისაწვდომია მხოლოდ იმისთვის, რომ
      ტესტმა იგი catalogue.js-ისა და admin-fleet.js-ის ვარიანტებს შეადაროს.
      quote(slug, start, end) — დიალოგის ფასი FH_CFG.cars-ის მანქანაზე (სეზონი rental-შია). */
-  window.FH_BOOKING={open:function(opts){return openPublic(opts);},layered:layered,manual:manual,fresh:fresh,hidden:hidden,slugKey:slugKey,pick:pick,quote:quote};
+  window.FH_BOOKING={open:function(opts){return openPublic(opts);},layered:layered,manual:manual,fresh:fresh,hidden:hidden,slugKey:slugKey,pick:pick,quote:quote,oneWayFee:oneWayFee,oneWayFrom:oneWayFrom,documentOf:documentOf,leastOf:leastOf,oneWayNotes:oneWayNotes};
   function bootInquiry(){document.querySelectorAll('[data-inquiry]').forEach(initInquiry);bootDialog();}
   function bootAll(){boot();bootInquiry();}
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootAll); else bootAll();

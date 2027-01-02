@@ -78,7 +78,7 @@ def service_lines(policy: dict) -> list[str]:
         lines.append(f"{key.title()} city delivery: {fee} GEL{free.get(key, '')}")
     lines.append(f"Night delivery/return {d['night_from']}–{d['night_to']}: +{d['night_surcharge_gel']} GEL")
     if ow.get("available"):
-        lines.append(f"One-way between Tbilisi, Kutaisi and Batumi: {ow['fee_gel']} GEL")
+        lines.append("Return outside Tbilisi: fixed fee, shown in the booking form or agreed with the office")
     lines.append("Rental with a driver: available")
     lines.append("Insurance: CDW included in the price")
     return [x for x in lines if x]

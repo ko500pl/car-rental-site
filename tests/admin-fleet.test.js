@@ -518,7 +518,7 @@ async function panel(store) {
       if (h.hang) return new Promise(() => {});
       return body({ get: (id) => Promise.resolve(snap(id)),
         set(id, data, opt) { h.writes.push({ id, data, opt }); store[id] = opt ? Object.assign({}, store[id], data) : data; },
-        update() {}, delete(id) { delete store[id]; } });
+        update(id, data) { h.writes.push({ id, data, update: true }); store[id] = Object.assign({}, store[id]); Object.keys(data).forEach((k) => { if (data[k] && data[k].__del) delete store[id][k]; }); }, delete(id) { delete store[id]; } });
     },
   };
   const sandbox = { window: { FH_FLEET_ADMIN: CFG, confirm(t) { asked.push(t); return h.answer; }, alert() {}, addEventListener(t, fn) { on[t] = fn; } },
@@ -632,6 +632,70 @@ test('ტექსტები: მანქანა, რომელსაც 
   assert.ok(/დაიმალება/.test(list[0].effect) && /დაჯავშნა აღარ შეიძლება/.test(list[0].effect) && !/საიტიდან/.test(list[0].effect), list[0].effect);
   const h = await panel({});
   assert.ok(!/საიტიდან გაქრება/.test(h.root.querySelector('.fa-help').textContent));
+});
+
+/* ── სხვა ქალაქში დატოვების საფასური ───────────────────────────────── */
+const FEE = (gel, age, more) => Object.assign({ _slug: '_fees', oneWayGel: gel, updatedAt: iso(age) }, more);
+const feeWeb = (gel, age) => ({ web: { oneWayGel: gel, at: iso(age), by: BY } });
+const clean = (o) => JSON.parse(JSON.stringify(o));
+
+test('საფასური: წყარო, მოქმედი თანხა და საიტის (booking.js) იგივე პასუხი', () => {
+  const A = api(), w = {};
+  const doc = { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, getElementById: () => null };
+  vm.runInNewContext(read('booking.js'), { window: w, document: doc, console, setTimeout, clearTimeout });
+  const rows = [[null, OFF, 'none', 0], [FEE(150, HOUR), ON, 'phone', 150], [FEE(150, 73 * HOUR), ON, 'phone-old', 0], [FEE(150, HOUR), OFF, 'phone-off', 0],
+    [FEE(150, HOUR, feeWeb(80, DAY)), OFF, 'manual', 80], [FEE(150, HOUR, feeWeb(80, DAY)), ON, 'phone', 150], [FEE(150, DAY, feeWeb(80.5, HOUR)), ON, 'manual', 80.5],
+    [Object.assign({ _slug: '_fees' }, feeWeb(80, 400 * DAY)), OFF, 'manual', 80], [Object.assign({ _slug: '_fees' }, feeWeb(0, DAY)), OFF, 'manual', 0],
+    [FEE('150', HOUR), ON, 'none', 0], [FEE(-1, HOUR), ON, 'none', 0], [FEE(0, HOUR), ON, 'phone', 0], [FEE(100001, HOUR), ON, 'none', 0], [{ _slug: '_fees' }, ON, 'none', 0]];
+  rows.forEach(([d, s, source, gel], i) => {
+    const v = A.feeView(d, s, NOW);
+    assert.deepStrictEqual([v.source, v.known, v.gel], [source, gel > 0, gel], String(i));
+    assert.deepStrictEqual(clean(w.FH_BOOKING.oneWayFrom(d, s, NOW)), { known: v.known, gel: v.gel }, 'საიტი ' + i);
+  });
+  assert.strictEqual(A.feeView(null, OFF, NOW).value, '', 'ცარიელი ნული არ არის');
+  assert.strictEqual(A.feeView(Object.assign({}, feeWeb(0, DAY)), OFF, NOW).value, '0');
+});
+
+test('საფასური: რა იწერება და რა — არა', () => {
+  const A = api(), ok = (v) => A.feePayload(v, F);
+  assert.deepStrictEqual(Object.keys(ok('150').web).sort(), ['at', 'by', 'oneWayGel']);
+  assert.deepStrictEqual([ok('150').web.oneWayGel, ok('99,5').web.oneWayGel, ok('0').web.oneWayGel, ok('100000').web.oneWayGel], [150, 99.5, 0, 100000]);
+  assert.ok(isTs(ok('150').web.at) && ok('150').web.by === BY);
+  ['', '  ', '-1', '100001', 'abc', '1e3', '1,200', '<b>'].forEach((v) => assert.ok(ok(v).error && ok(v).web === null, v));
+  assert.strictEqual(A.feeChanged('150,0', { value: '150' }), false); assert.strictEqual(A.feeChanged('', { value: '150' }), true); assert.strictEqual(A.feeChanged('0', { value: '' }), true);
+});
+
+test('`_fees` არც მანქანაა და არც ტელეფონის მანქანების სიაშია', () => {
+  const A = api(), docs = [AUDI(HOUR), TUCSON(HOUR)], fees = FEE(150, HOUR, { name: 'Fees', p1: 9 });
+  [ON, OFF].forEach((s) => assert.deepStrictEqual(clean(rowsOf(A, docs.concat(fees), s)), clean(rowsOf(A, docs, s))));
+  assert.deepStrictEqual(clean(A.phoneList(CFG.cars, docs.concat(fees), NOW)), clean(A.phoneList(CFG.cars, docs, NOW)));
+});
+
+test('გვერდი: საფასურის შენახვა, კონფლიქტი, ↩ და შეუნახავის დაცვა', async () => {
+  const h = await panel({ _fees: { oneWayGel: 200, updatedAt: iso(HOUR) } });
+  const box = () => h.root.querySelector('[data-fee]'), input = () => box().querySelector('[name="oneway"]'), msg = () => box().querySelector('[data-msg]').textContent;
+  const type = (v) => { input().value = v; input().oninput(); }, save = () => box().querySelector('[data-fee-save]');
+  assert.ok(box().textContent.includes('სხვა ქალაქში დატოვების საფასური') && box().textContent.includes('აპი — საიტი არ იყენებს') && box().textContent.includes('აპში: 200 ₾'), box().textContent);
+  assert.strictEqual(input().value, ''); assert.strictEqual(save().disabled, true); assert.strictEqual(box().querySelector('[data-fee-reset]'), null);
+  assert.strictEqual(h.root.querySelector('[data-slug="_fees"]'), null);
+  type('abc'); await h.press(save()); assert.strictEqual(h.writes.length, 0); assert.ok(/რიცხვი/.test(msg()));
+  type('150'); assert.strictEqual(h.unload(), true, 'შეუნახავი საფასურიც იცავს გვერდს');
+  await h.press(save());
+  assert.strictEqual(h.writes.length, 1); assert.strictEqual(h.writes[0].id, '_fees');
+  assert.strictEqual(JSON.stringify(Object.keys(h.writes[0].data)), '["web"]'); assert.strictEqual(JSON.stringify(h.writes[0].opt), '{"mergeFields":["web"]}');
+  assert.strictEqual(h.store._fees.oneWayGel, 200, 'აპის ველი ხელუხლებელია');
+  assert.ok(msg().includes('+150 ₾') && box().textContent.includes('ხელით'), msg()); assert.strictEqual(h.unload(), false);
+  h.store._fees = Object.assign({}, h.store._fees, { updatedAt: iso(0) });      /* აპმა დაგვასწრო */
+  type('170'); await h.press(save());
+  assert.strictEqual(h.writes.length, 1); assert.ok(/ამასობაში შეიცვალა/.test(msg()) && msg().includes('170'), msg());
+  h.answer = false; await h.press(box().querySelector('[data-fee-reset]')); assert.strictEqual(h.writes.length, 1);
+  h.answer = true; await h.press(box().querySelector('[data-fee-reset]'));
+  assert.ok(h.writes[1].update && JSON.stringify(h.writes[1].data) === '{"web":{"__del":true}}' && !('web' in h.store._fees));
+  assert.strictEqual(input().value, ''); assert.ok(msg().startsWith('✓'), msg());
+  h.hang = true; type('90'); await h.press(save()); await h.expire(15000);
+  assert.ok(msg().startsWith('პასუხი არ მოვიდა') && input().value === '90', msg());
+  h.hang = false;
+  await h.press(h.toggle()); assert.strictEqual(input().value, '90', 'გადამრთველი აკრეფილს არ შლის'); assert.ok(box().textContent.includes('+200 ₾'));
 });
 
 (async function () {

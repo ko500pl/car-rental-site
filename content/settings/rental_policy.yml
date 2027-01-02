@@ -92,8 +92,11 @@ delivery:
 # ── One-way ────────────────────────────────────────────────────────────
 one_way:
   available: true
-  fee_gel: 100                  # between served cities (Tbilisi/Kutaisi/Batumi)
-  note_key: one_way_between_served_cities   # does not exist yet in ui/travel yml
+  applies_to: return_outside_tbilisi  # wherever the car was collected (owner, 2027-01-02)
+  fee: fixed_shown_in_booking_form_or_agreed_with_office   # no figure here on purpose: the owner sets the
+                                 # amount in the app or in /admin/fleet.html
+                                 # (Firestore fleet/_fees) and only the booking
+                                 # form shows it.
 
 # ── Rental duration ────────────────────────────────────────────────────
 min_rental_days: 1              # matches pages/index.yml "Minimum rental period: 1 day"

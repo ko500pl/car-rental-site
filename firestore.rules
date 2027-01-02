@@ -93,7 +93,7 @@ service cloud.firestore {
       // program cannot open a booking at all (customer_name is NOT NULL), so
       // both are required here rather than validated only in the browser.
       allow create: if owner(request.resource.data)
-        && request.resource.data.keys().hasOnly(['uid','carSlug','carName','start','end','days','drivers','dailyRateGel','rentalGel','depositGel','paymentDueGel','currency','status','paymentStatus','created','name','phone','email','pickup','dropoff','withDriver','flight','notes','lang','source','pageUrl','priceSource'])
+        && request.resource.data.keys().hasOnly(['uid','carSlug','carName','start','end','days','drivers','dailyRateGel','rentalGel','depositGel','paymentDueGel','currency','status','paymentStatus','created','name','phone','email','pickup','dropoff','withDriver','flight','notes','lang','source','pageUrl','priceSource','oneWay','oneWayGel'])
         && request.resource.data.keys().hasAll(['uid','carSlug','start','end','days','name','phone','status','paymentStatus'])
         && request.resource.data.carSlug is string
         && request.resource.data.carSlug.size() <= 80
@@ -137,6 +137,13 @@ service cloud.firestore {
           || (request.resource.data.depositGel is number
             && request.resource.data.depositGel >= 0
             && request.resource.data.depositGel <= 100000))
+        && (!request.resource.data.keys().hasAny(['oneWay'])
+          || request.resource.data.oneWay == true)
+        && (!request.resource.data.keys().hasAny(['oneWayGel'])
+          || (request.resource.data.oneWay == true
+            && request.resource.data.oneWayGel is number
+            && request.resource.data.oneWayGel >= 0
+            && request.resource.data.oneWayGel <= 100000))
         && (!request.resource.data.keys().hasAny(['carName'])
           || (request.resource.data.carName is string
             && request.resource.data.carName.size() <= 120))

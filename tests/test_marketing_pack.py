@@ -66,8 +66,9 @@ class MarketingPackTests(unittest.TestCase):
         policy = yaml.safe_load((ROOT / "content/settings/rental_policy.yml").read_text(encoding="utf-8"))
         fee = policy["delivery"]["airport_fee_gel"]["tbilisi-airport"]
         self.assertIn(f"Tbilisi airport delivery: {fee} GEL", self.files["LISTINGS_PACK.md"])
-        self.assertIn(f"One-way between Tbilisi, Kutaisi and Batumi: {policy['one_way']['fee_gel']} GEL",
-                      self.files["LISTINGS_PACK.md"])
+        # The amount is set by the owner and shown only in the booking form.
+        self.assertNotIn("fee_gel", policy["one_way"])
+        self.assertIn("Return outside Tbilisi: fixed fee, shown in the booking form or agreed with the office", self.files["LISTINGS_PACK.md"])
 
     def test_delivery_fees_state_when_they_become_free(self):
         """Every fee line carries the threshold of the pricing page's table."""

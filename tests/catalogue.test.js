@@ -295,6 +295,12 @@ test('_probe მანქანად არ ითვლება', async () =>
   assert.strictEqual(r.grids['*'].html, '');
 });
 
+test('_fees (სხვა ქალაქში დატოვების საფასური) მანქანად არ ითვლება', async () => {
+  const r = await run([fsDocOf('_fees', { oneWayGel: 150, p1: 9, name: 'Fees', updatedAt: NOW })]);
+  Object.keys(r.grids).forEach((k) => assert.strictEqual(r.grids[k].html, '', k));
+  assert.ok(!('_fees' in (r.cfg.cars || {})));
+});
+
 test('თვეზე ძველი დოკუმენტი არ ჩნდება', async () => {
   // გაყიდული მანქანის მიტოვებული დოკუმენტი. საიტმა ის აღარ უნდა გაყიდოს.
   const r = await run([

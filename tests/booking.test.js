@@ -107,9 +107,10 @@ function makeRoot(fields) {
   const young = { hidden: true, textContent: '' };
   const fail = { hidden: true }, grid = { inert: false }, off = { hidden: true, textContent: '' };
   const errs = {};
-  const done = { hidden: true, focused: 0, scrolled: 0, wa: link(), text: { textContent: '' }, car: { textContent: '' }, dates: { textContent: '' },
+  const way = { box: { scrolled: 0, scrollIntoView() { way.box.scrolled += 1; } }, note: { textContent: '', hidden: true }, sum: { textContent: '', hidden: true }, label: { textContent: 'PLACE' } };
+  const done = { hidden: true, focused: 0, scrolled: 0, wa: link(), text: { textContent: '' }, car: { textContent: '' }, dates: { textContent: '' }, way: { textContent: '', hidden: true },
     focus() { done.focused += 1; }, scrollIntoView() { done.scrolled += 1; },
-    querySelector(sel) { return { '[data-done-wa]': done.wa, '[data-done-text]': done.text, '[data-done-car]': done.car, '[data-done-dates]': done.dates }[sel] || null; } };
+    querySelector(sel) { if (root.oldMarkup && sel === '[data-done-oneway]') return null; return { '[data-done-wa]': done.wa, '[data-done-text]': done.text, '[data-done-car]': done.car, '[data-done-dates]': done.dates, '[data-done-oneway]': done.way }[sel] || null; } };
   function field(name) {
     if (!els[name]) {
       const el = { name: name, min: '', on: [], addEventListener(ev, fn) { if (ev === 'input') el.on.push(fn); }, setAttribute() {}, removeAttribute() {}, focus() { root.focused = name; } };
@@ -127,7 +128,7 @@ function makeRoot(fields) {
     dataset: { lang: 'ka' },
     fields: fields,
     status: status,
-    quote: quote,
+    quote: quote, way: way,
     button: button,
     young: young, wa: wa, grid: grid, off: off, fail: fail, failWa: failWa, errs: errs, done: done, hidden: false,
     parentNode: { querySelector(sel) { return sel === '[data-booking-done]' ? done : null; } },
@@ -136,6 +137,11 @@ function makeRoot(fields) {
       if (e) return (errs[e[1]] = errs[e[1]] || { textContent: '' });
       if (sel === '.inquiry-grid') return grid;
       if (sel === '[data-car-off]') return off;
+      if (root.oldMarkup && /data-(oneway|dropoff-label)/.test(sel)) return null;
+      if (sel === '[data-oneway]') return way.box;
+      if (sel === '[data-oneway-note]') return way.note;
+      if (sel === '[data-oneway-sum]') return way.sum;
+      if (sel === '[data-dropoff-label]') return way.label;
       if (sel === '[data-young-note]') return young;
       if (sel === '[data-booking-choice]') return root.choice || null;
       if (sel === '[data-inquiry-fail]') return fail;
@@ -204,10 +210,14 @@ const settle = async () => { for (let i = 0; i < 25; i++) await new Promise((r) 
 ///   variants   — documents of the fleet collection by id (the list request);
 ///                a list request without it is a 404
 ///   cachedFleet — the same, already in catalogue.js's tab cache
+///   fees       — fields of fleet/_fees for the single read; 'down' = 503, 'offline' = no network
+///   feesAfter  — ms (fake clock) before that read answers
+///   oldMarkup  — a cached page from before the one-way choice existed
+///   tab        — object behind sessionStorage (shared by pages of one tab)
 ///   dialog     — the form sits in the page's booking dialog (h.dialog, h.choice)
 ///   history    — makeHistory(): the tab's session history (default: the page has none)
 ///   offlineAfter — every write after the first hangs, like a lost connection
-async function start(opts) {
+async function start(opts, source) {
   opts = opts || {};
   const fields = Object.assign({
     start: ymd(1), end: ymd(3), car_slug: 'audi-q5', requested_car: 'Audi Q5',
@@ -215,6 +225,7 @@ async function start(opts) {
   }, opts.fields || {});
   const root = makeRoot(fields);
   if (opts.lang) root.dataset.lang = opts.lang;
+  root.oldMarkup = !!opts.oldMarkup;
   const events = [];
 
   // ხელოვნური საათი: setTimeout არ ელოდება, advance() ამოქმედებს.
@@ -302,8 +313,9 @@ async function start(opts) {
   const sandbox = {
     window: {
       sessionStorage: { getItem(k) {
+        if (opts.tab && k in opts.tab) return opts.tab[k];
         return opts.cachedFleet && k === 'rentup.fleet.v1' ? JSON.stringify({ at: Date.now(), docs: Object.keys(opts.cachedFleet).map(function (id) { return fsDocOf('fleet', id, opts.cachedFleet[id]); }) }) : null;
-      } },
+      }, setItem(k, v) { if (opts.tab) opts.tab[k] = v; } },
       PLANNER_DATA: { fleet: [{ s: 'toyota-prius', n: 'Toyota Prius' }] },
       FH_CFG: cfg,
       history: opts.history, addEventListener(type, fn) { if (opts.history && type === 'popstate') opts.history.listeners.push(fn); if (type === 'pageshow') pageshow.push(fn); },
@@ -344,9 +356,15 @@ async function start(opts) {
       }
       const m = String(url).match(/documents\/(fleet|availability)\/(.+)$/);
       if (!m) return Promise.reject(new TypeError('Failed to fetch'));
+      if (m[2] === '_fees') {
+        const a = opts.fees === 'down' ? { ok: false, status: 503 } : opts.fees ? { ok: true, status: 200, json() { return Promise.resolve(fsDocOf('fleet', '_fees', opts.fees)); } } : { ok: false, status: 404 };
+        if (opts.fees === 'offline') return Promise.reject(new TypeError('Failed to fetch'));
+        return opts.feesAfter ? new Promise(function (ok) { sandbox.setTimeout(function () { ok(a); }, opts.feesAfter); }) : Promise.resolve(a);
+      }
       if (m[2] === '_settings') {
+        if (opts.settings === 'down') return Promise.resolve({ ok: false, status: 503 });
         const st = opts.settings === undefined ? { phoneLive: true } : opts.settings;
-        return Promise.resolve(st ? { ok: true, json() { return Promise.resolve(fsDocOf('fleet', '_settings', st)); } } : { ok: false });
+        return Promise.resolve(st ? { ok: true, json() { return Promise.resolve(fsDocOf('fleet', '_settings', st)); } } : { ok: false, status: 404 });
       }
       const f = (opts.fleetSlug && m[2] !== opts.fleetSlug) ? null
         : opts[m[1] === 'fleet' ? 'fleet' : 'avail'];
@@ -394,7 +412,7 @@ async function start(opts) {
   sandbox.Date = FakeDate;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(SRC, sandbox);
+  vm.runInContext(source || SRC, sandbox);
   await settle();
 
   const h = {
@@ -2112,6 +2130,366 @@ test('ახალგაზრდა მძღოლის ასაკი RTL �
   const seen = async (dir) => (await start({ dir: dir, youngDriver: { suv: 'x 21–24 y 20 ₾' }, carCats: { 'audi-q5': 'suv' } })).root.young.textContent;
   assert.strictEqual(await seen('ltr'), 'x 21–24 y 20 ₾');
   assert.strictEqual(await seen('rtl'), 'x \u206621–24\u2069 y 20 ₾');
+});
+
+/* ── სხვა ქალაქში დატოვება ──────────────────────────────────────────── */
+const FEE = (gel, age) => ({ _settings: { phoneLive: true }, _fees: { oneWayGel: gel, updatedAt: ago(age === undefined ? HOUR : age) } });
+const byHand = (gel, more) => Object.assign({ web: { oneWayGel: gel, at: ago(90 * 24 * HOUR), by: 'panel' } }, more);
+const WAY = { oneway: '1', dropoff: 'ბათუმი' };
+const TUNNEL = { fetchHangs: true };   /* ცოცხალი ფასი არ მოდის: მხოლოდ საფასური გვაინტერესებს */
+const sentDoc = (h) => h.db.writes[0].data;
+const plain = (o) => JSON.parse(JSON.stringify(o));
+const ONEWAY_KEYS = ['oneWay', 'oneWayGel'];
+
+/* რასაც 0412448-ის booking.js იმავე შიგთავსზე წერდა (ჩაწერილია იმ ფაილის გაშვებით). */
+const ORDINARY = {
+  full: [{ start: '2031-05-10', end: '2031-05-13', pickup: 'Hotel ', dropoff: ' Batumi ', notes: 'baby seat', email: 'a@b.ge', with_driver: '1' },
+    {"uid": "u1", "carSlug": "audi-q5", "carName": "Audi Q5", "start": "2031-05-10", "end": "2031-05-13", "days": 3, "drivers": 1, "dailyRateGel": 100, "rentalGel": 300, "depositGel": 500, "paymentDueGel": 800, "priceSource": "built", "currency": "GEL", "status": "pending", "paymentStatus": "required", "created": "TS", "name": "Nino Beridze", "phone": "+995555123456", "email": "a@b.ge", "pickup": "Hotel ", "dropoff": " Batumi ", "withDriver": true, "notes": "baby seat", "lang": "ka", "source": "site", "pageUrl": "https://rentup.ge/cars/audi-q5/"}],
+  bare: [{ start: '2031-07-30', end: '2031-08-08', car_slug: '', requested_car: '' },
+    {"uid": "u1", "carSlug": "any", "carName": "", "start": "2031-07-30", "end": "2031-08-08", "days": 9, "drivers": 1, "dailyRateGel": 0, "rentalGel": 0, "depositGel": 0, "paymentDueGel": 0, "priceSource": "none", "currency": "GEL", "status": "pending", "paymentStatus": "required", "created": "TS", "name": "Nino Beridze", "phone": "+995555123456", "email": "", "pickup": "", "dropoff": "", "withDriver": false, "notes": "", "lang": "ka", "source": "site", "pageUrl": "https://rentup.ge/cars/audi-q5/"}],
+};
+/* _fees და არჩევანის ველი ჩვეულებრივ მოთხოვნას არ ეხება. */
+test('ჩვეულებრივი მოთხოვნა: დოკუმენტი ზუსტად ისეთია, როგორიც ამ ცვლილებამდე', async () => {
+  let old = null;
+  try { old = require('child_process').execFileSync('git', ['show', '0412448:static/booking.js'], { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1e8 }).toString(); } catch (e) { /* ისტორიის გარეშე კლონი: ჩაწერილი დოკუმენტი რჩება */ }
+  for (const k of Object.keys(ORDINARY)) for (const extra of [{}, { oneway: '' }]) for (const live of [false, true]) {
+    const [fields, want] = ORDINARY[k];
+    const opts = () => ({ fields: Object.assign({}, fields, extra), cachedFleet: FEE(150), fleet: live ? { p1: 120, p7: 110, p30: 100, dep: 400, updatedAt: ago(HOUR) } : null });
+    const h = await start(opts()); h.submit(); await settle();
+    if (live && fields.car_slug !== '') { h.submit(); await settle(); }
+    const d = plain(h.db.writes[0].data);
+    if (!live) assert.deepStrictEqual(d, want);
+    ONEWAY_KEYS.forEach((x) => assert.ok(!(x in d), x));
+    assert.ok(h.root.way.note.hidden && h.root.way.sum.hidden && h.root.done.way.hidden && h.root.way.label.textContent === 'PLACE');
+    assert.ok(!h.root.done.wa.text.includes('სხვა ქალაქში'));
+    if (old) {
+      const o = await start(opts(), old); o.submit(); await settle();
+      if (live && fields.car_slug !== '') { o.submit(); await settle(); }
+      assert.strictEqual(JSON.stringify(h.db.writes), JSON.stringify(o.db.writes).split(o.db.writes[0].id).join(h.db.writes[0].id));
+      assert.deepStrictEqual(h.fetched, o.fetched, 'ქსელის მოთხოვნებიც იგივეა');
+      assert.strictEqual(h.root.done.wa.text, o.root.done.wa.text);
+    }
+  }
+});
+
+test('oneWayFrom: ცნობილი, ძველი, გამორთული, ხელით, ნული, ტექსტი, მოხსნილი', async () => {
+  const B = (await start()).win.FH_BOOKING, on = { phoneLive: true }, now = Date.now();
+  const phone = (v, age, more) => Object.assign({ oneWayGel: v, updatedAt: ago(age === undefined ? HOUR : age) }, more);
+  const see = (d, s, t) => plain(B.oneWayFrom(d, s, t));
+  const yes = (v) => ({ known: true, gel: v }), no = { known: false, gel: 0 };
+  assert.deepStrictEqual(see(phone(150), on, now), yes(150));
+  assert.deepStrictEqual(see(phone(99.5), on), yes(99.5));
+  assert.deepStrictEqual(see(phone(150, 71 * HOUR), on, now), yes(150));
+  assert.deepStrictEqual(see(phone(150, 73 * HOUR), on, now), no, '72 საათი');
+  assert.deepStrictEqual(see(phone(150, HOUR), on, now + 72 * HOUR), no, 'nowMs ფანჯარას წევს');
+  for (const off of [null, {}, { phoneLive: false }, { phoneLive: 'true' }]) {
+    assert.deepStrictEqual(see(phone(150), off, now), no, 'გამორთული ტელეფონი');
+    assert.deepStrictEqual(see(byHand(80, phone(150)), off, now), yes(80), 'ხელით შეტანილს ვადა არ აქვს');
+  }
+  assert.deepStrictEqual(see(byHand(80, phone(150)), on, now), yes(150), 'ტელეფონი უფრო ახალია');
+  assert.deepStrictEqual(see(byHand(80, phone(150, 100 * 24 * HOUR)), on, now), yes(80));
+  for (const v of [0, -5, NaN, Infinity, 100001, '150', 'ასი', '', null, undefined, true, [150], { a: 1 }]) assert.deepStrictEqual(see(phone(v), on, now), no, String(v));
+  assert.deepStrictEqual(see(phone(150, HOUR, { retired: true }), on, now), no);
+  for (const d of [null, undefined, {}]) assert.deepStrictEqual(see(d, on, now), no);
+});
+
+test('სხვა ქალაქი, თანხა ცნობილია: ხაზი, ჯამი, ზუსტი დოკუმენტი, დასტური და WhatsApp', async () => {
+  const h = await start(Object.assign({ cachedFleet: FEE(150), fields: { dropoff: 'ბათუმი' } }, TUNNEL));
+  const before = h.root.quote.textContent;
+  h.type('oneway', '1');
+  assert.strictEqual(h.root.way.note.textContent, 'სხვა ქალაქში დატოვება: +150 ₾');
+  assert.strictEqual(h.root.way.sum.textContent, 'სხვა ქალაქში დატოვება: +150 ₾ · გადასახდელი: 850 ₾');   /* 2 დღე × 100 + 500 + 150 */
+  assert.strictEqual(h.root.quote.textContent, before, 'ქირის ხაზი უცვლელია');
+  assert.strictEqual(h.root.way.label.textContent, 'ქალაქი');
+  assert.ok(h.root.wa.text.endsWith('სხვა ქალაქში დატოვება: ბათუმი (+150 ₾)'), h.root.wa.text);
+  h.submit(); await h.advance(3000);
+  const o = await start(Object.assign({ fields: { dropoff: 'ბათუმი' } }, TUNNEL)); o.submit(); await o.advance(3000);
+  assert.deepStrictEqual(plain(sentDoc(h)), Object.assign(plain(sentDoc(o)), { oneWay: true, oneWayGel: 150, paymentDueGel: 850, notes: 'სხვა ქალაქში დატოვება: ბათუმი — +150 ₾' }));
+  assert.strictEqual(h.root.done.way.textContent, 'ბათუმი · სხვა ქალაქში დატოვება: +150 ₾');
+  assert.ok(h.root.done.wa.text.includes('სხვა ქალაქში დატოვება: ბათუმი (+150 ₾)'));
+  assert.ok(h.root.way.sum.hidden && h.root.way.note.hidden && h.root.way.label.textContent === 'PLACE', 'შემდეგი ფორმა თავიდანაა');
+});
+
+test('სხვა ქალაქი, თანხა უცნობია (არ არის, ძველია, გამორთულია, ნული, ტექსტი): ერთი წინადადება, არაფერი ემატება', async () => {
+  const off = { _settings: { phoneLive: false }, _fees: { oneWayGel: 150, updatedAt: ago(HOUR) } };
+  for (const fleet of [{}, { _settings: { phoneLive: true } }, FEE(150, 73 * HOUR), off, FEE(0), FEE('150')]) {
+    const h = await start(Object.assign({ cachedFleet: fleet, settings: fleet === off ? { phoneLive: false } : undefined, fields: Object.assign({}, WAY) }, TUNNEL));
+    assert.strictEqual(h.root.way.note.textContent, TEXT.ka.wayAsk);
+    assert.ok(h.root.way.sum.hidden && !/\d/.test(h.root.way.note.textContent));
+    h.submit(); await h.advance(3000);
+    const d = sentDoc(h);
+    assert.ok(d.oneWay === true && !('oneWayGel' in d) && d.dropoff === 'ბათუმი');
+    assert.strictEqual(d.paymentDueGel, 700);
+    assert.ok(h.root.done.wa.text.includes('სხვა ქალაქში დატოვება: ბათუმი (თანხა შესათანხმებელია)'));
+    assert.strictEqual(h.root.done.way.textContent, 'ბათუმი · ' + TEXT.ka.wayAsk);
+  }
+});
+
+test('phoneLive გამორთულია, მაგრამ პანელის `web` არის — თანხა ცნობილია; თეთრებიც ზუსტად', async () => {
+  const h = await start(Object.assign({ cachedFleet: { _settings: { phoneLive: false }, _fees: byHand(99.5) }, settings: { phoneLive: false }, fields: Object.assign({}, WAY) }, TUNNEL));
+  assert.ok(h.root.way.sum.textContent.includes('+99.50 ₾') && h.root.way.sum.textContent.includes('799.50 ₾'), h.root.way.sum.textContent);
+  h.submit(); await h.advance(3000);
+  assert.deepStrictEqual([sentDoc(h).oneWayGel, sentDoc(h).paymentDueGel], [99.5, 799.5]);
+});
+
+test('თბილისზე დაბრუნება ხაზსაც შლის და ველებსაც', async () => {
+  const h = await start(Object.assign({ cachedFleet: FEE(150), fields: Object.assign({}, WAY) }, TUNNEL));
+  h.type('oneway', '');
+  assert.ok(h.root.way.note.hidden && h.root.way.sum.hidden && h.root.way.label.textContent === 'PLACE');
+  assert.ok(!h.root.wa.text.includes('სხვა ქალაქში'));
+  h.submit(); await h.advance(3000);
+  const d = sentDoc(h);
+  assert.ok(!('oneWay' in d) && !('oneWayGel' in d) && d.paymentDueGel === 700 && d.dropoff === 'ბათუმი');
+});
+
+test('სხვა ქალაქი: ქალაქი სავალდებულოა (2–160)', async () => {
+  for (const [city, err] of [['', 'errCity'], [' ბ ', 'errCity'], ['\u200E\u200E', 'errCity'], ['x'.repeat(161), 'errLong']]) {
+    const h = await start(Object.assign({ cachedFleet: FEE(150), fields: { oneway: '1', dropoff: city } }, TUNNEL));
+    h.submit(); await h.advance(3000);
+    assert.strictEqual(h.db.writes.length, 0);
+    assert.strictEqual(h.root.errs.dropoff.textContent, TEXT.ka[err], city);
+    h.type('oneway', ''); assert.strictEqual(h.root.errs.dropoff.textContent, '', 'თბილისზე შეცდომა აღარ მართალია');
+  }
+  const o = await start(TUNNEL); o.submit(); await o.advance(3000); assert.strictEqual(o.db.writes.length, 1, 'ჩვეულებრივ მოთხოვნას ქალაქი არ სჭირდება');
+});
+
+test('თანხა ნახვის მერე შეიცვალა ან დაძველდა: ერთხელ ჩერდება, მეორე დაჭერა ახალს წერს', async () => {
+  const fleet = FEE(150), h = await start(Object.assign({ cachedFleet: fleet, fields: Object.assign({}, WAY) }, TUNNEL));
+  fleet._fees.oneWayGel = 180;
+  h.submit(); await h.advance(3000);
+  assert.strictEqual(h.db.writes.length, 0); assert.strictEqual(h.root.status.textContent, T.priceChanged);
+  assert.ok(h.root.way.sum.textContent.includes('+180 ₾')); assert.strictEqual(h.root.way.box.scrolled, 1);
+  h.submit(); await h.advance(3000);
+  assert.deepStrictEqual([sentDoc(h).oneWayGel, sentDoc(h).paymentDueGel], [180, 880]);
+  const old = FEE(150, 71 * HOUR), g = await start(Object.assign({ cachedFleet: old, fields: Object.assign({}, WAY) }, TUNNEL));
+  g.skew(2 * HOUR);
+  g.submit(); await g.advance(3000);
+  assert.strictEqual(g.db.writes.length, 0); assert.strictEqual(g.root.status.textContent, T.recheck);
+  assert.strictEqual(g.root.way.note.textContent, TEXT.ka.wayAsk);
+  g.submit(); await g.advance(3000);
+  assert.ok(!('oneWayGel' in sentDoc(g)) && sentDoc(g).oneWay === true && sentDoc(g).paymentDueGel === 700);
+});
+
+test('წესები ახალ ველებს ჯერ არ იღებს: მინიმალური ჩანაწერი მიდის, დასტური მართალია', async () => {
+  const h = await start(Object.assign({ write: 'deniedFull', cachedFleet: FEE(150), fields: Object.assign({}, WAY) }, TUNNEL));
+  h.submit(); await h.advance(3000);
+  assert.strictEqual(h.db.writes.length, 2);
+  assert.ok(h.db.writes[0].data.oneWay);
+  assert.deepStrictEqual(Object.keys(h.db.writes[1].data).sort(), LEAST);
+  assert.strictEqual(h.root.done.hidden, false); assert.strictEqual(h.root.done.text.textContent, T.success);
+  assert.strictEqual(h.root.done.way.textContent, TEXT.ka.wayTell, '„ჩაწერილია" არ ითქმის');
+  assert.ok(h.root.done.wa.text.includes('სხვა ქალაქში დატოვება: ბათუმი (+150 ₾)'));
+  const o = await start(Object.assign({ write: 'deniedFull' }, TUNNEL)); o.submit(); await o.advance(3000);
+  assert.ok(o.root.done.way.hidden && o.root.done.way.textContent === '', 'ჩვეულებრივ მოთხოვნაზე არაფერი ემატება');
+});
+
+test('RTL: „+150 ₾" ეკრანზე იზოლირებულია, WhatsApp-სა და დოკუმენტში — არა', async () => {
+  for (const lang of ['ar', 'he', 'fa']) {
+    const h = await start(Object.assign({ lang, dir: 'rtl', cachedFleet: FEE(150), fields: { oneway: '1', dropoff: '\u2067Batumi\u2069' } }, TUNNEL));
+    assert.ok(h.root.way.sum.textContent.includes('\u2066+150\u2069 ₾'), lang);
+    h.submit(); await h.advance(3000);
+    const line = h.root.done.wa.text.split('\n').pop();
+    assert.ok(line.includes('Batumi (+150 ₾)') && !/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/.test(line), line);
+    assert.strictEqual(sentDoc(h).dropoff, 'Batumi');
+  }
+});
+
+test('ექვსივე ენას ახალი სტრიქონები აქვს, ციფრის გარეშე', () => {
+  const wa = tableOf('WA_TEXT');
+  for (const l of ['ka', 'en', 'ru', 'fa', 'he', 'ar']) {
+    ['wayFee', 'wayAsk', 'wayCheck', 'wayTell', 'wayCity', 'errCity'].forEach((k) => assert.ok(TEXT[l][k], l + ' ' + k));
+    assert.ok(TEXT[l].wayFee.includes('{s}') && !/\d/.test(TEXT[l].wayFee + TEXT[l].wayAsk + TEXT[l].wayCheck + TEXT[l].wayTell + wa[l].way + wa[l].wayAsk) && wa[l].way && wa[l].wayAsk, l);
+  }
+});
+
+test('სია გვიან მოვიდა (catalogue.js): თანხა თავისით ჩნდება; `_fees` მანქანა არ არის', async () => {
+  const opts = Object.assign({ fields: Object.assign({}, WAY) }, TUNNEL), h = await start(opts);
+  assert.strictEqual(h.root.way.note.textContent, TEXT.ka.wayCheck);
+  opts.cachedFleet = FEE(150);
+  h.sandbox.document.dispatchEvent({ type: 'fh:fleet-hidden', detail: { slugs: [] } });
+  assert.ok(h.root.way.note.textContent.includes('+150 ₾') && h.root.wa.text.includes('(+150 ₾)'));
+  /* სხვა დაწერილობის ძებნაც და პირდაპირი არჩევაც `_fees`-ს გვერდს უვლის. */
+  const v = await start({ fleet: null, fields: { car_slug: '_fees', requested_car: 'x' }, variants: FEE(150) });
+  assert.ok(!v.fetched.some((u) => u.includes('/fleet/_fees'))); assert.ok(!('_fees' in v.cfg.cars));
+  const w = await start({ fleet: null, fields: { car_slug: 'fees', requested_car: 'x' }, variants: Object.assign({ p: {} }, FEE(150), { _fees: { oneWayGel: 150, p1: 9, updatedAt: ago(HOUR) } }) });
+  assert.ok(!('fees' in w.cfg.cars), 'slugKey("_fees") მანქანას არ უნდა დაემთხვეს');
+  assert.deepStrictEqual(plain(w.win.FH_BOOKING.oneWayFee()), { known: true, gel: 150 }, 'სიიდან, რომელიც მაინც წაიკითხა');
+});
+
+/* ── საფასურის ერთადერთი ზარმაცი წაკითხვა ─────────────────────────── */
+const feeReads = (h) => h.fetched.filter((u) => u.endsWith('/fleet/_fees')).length;
+const setReads = (h) => h.fetched.filter((u) => u.endsWith('/fleet/_settings')).length;
+const PHONE_FEE = (gel, age) => ({ oneWayGel: gel, updatedAt: ago(age === undefined ? HOUR : age) });
+
+test('მოთხოვნების რაოდენობა: სხვა ქალაქი არ აურჩევიათ — ქსელი ზუსტად ისეთია, როგორიც ამ ცვლილებამდე', async () => {
+  let old = null;
+  try { old = require('child_process').execFileSync('git', ['show', '0412448:static/booking.js'], { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1e8 }).toString(); } catch (e) { /* ისტორიის გარეშე კლონი */ }
+  const live = { p1: 120, p7: 110, p30: 100, dep: 400, updatedAt: ago(HOUR) };
+  for (const [car, fleet, want] of [['audi-q5', live, ['fleet/_settings', 'fleet/audi-q5', 'availability/audi-q5']], ['audi-q5', null, ['fleet/_settings', 'fleet/audi-q5', 'availability/audi-q5', 'fleet?pageSize=300']], ['', null, []]]) {
+    const run = async (src) => {
+      const h = await start({ fleet, fees: PHONE_FEE(150), tab: {}, fields: { car_slug: car, oneway: '', dropoff: 'Batumi' } }, src);
+      h.type('dropoff', 'Kutaisi'); h.type('oneway', ''); h.submit(); await settle(); h.submit(); await settle();
+      assert.ok(h.docs().length); return h.fetched.map((u) => u.split('/documents/')[1]);
+    };
+    assert.deepStrictEqual(await run(), want);
+    if (old) assert.deepStrictEqual(await run(old), want, 'იგივე, რაც ძველ სკრიპტს');
+  }
+});
+
+test('სხვა ქალაქი: ერთი წაკითხვა — „მოწმდება", მერე თანხა; განმეორებით არჩევანზე ქსელი აღარ', async () => {
+  const h = await start({ fees: PHONE_FEE(150), feesAfter: 800, fields: { dropoff: 'ბათუმი' } }), was = h.fetched.length;
+  h.type('oneway', '1');
+  assert.strictEqual(h.root.way.note.textContent, TEXT.ka.wayCheck);
+  assert.ok(h.root.way.sum.hidden && !h.root.wa.text.includes('შესათანხმებელია'));
+  await h.advance(800);
+  assert.strictEqual(h.root.way.note.textContent, 'სხვა ქალაქში დატოვება: +150 ₾');
+  assert.ok(h.root.way.sum.textContent.includes('850 ₾') && h.root.wa.text.includes('(+150 ₾)'));
+  h.type('oneway', ''); h.type('oneway', '1'); h.type('dropoff', 'ქუთაისი');
+  assert.deepStrictEqual([feeReads(h), setReads(h), h.fetched.length], [1, 1, was + 1], '_settings მანქანამ უკვე წაიკითხა');
+  h.submit(); await settle();
+  assert.deepStrictEqual([sentDoc(h).oneWayGel, sentDoc(h).paymentDueGel, h.fetched.length], [150, 850, was + 1]);
+});
+
+test('სხვა ქალაქი მანქანის გარეშე: `_settings`-იც იკითხება, ერთხელ; გამორთული ტელეფონის თანხა არ ითვლება', async () => {
+  for (const [settings, fees, text] of [[{ phoneLive: true }, PHONE_FEE(150), '+150 ₾'], [{ phoneLive: false }, PHONE_FEE(150), ''], [null, byHand(80), '+80 ₾'], [{ phoneLive: true }, PHONE_FEE(150, 73 * HOUR), '']]) {
+    const h = await start({ settings, fees, fields: { car_slug: '', requested_car: '' } });
+    h.type('oneway', '1'); await settle();
+    assert.deepStrictEqual([feeReads(h), setReads(h), h.fetched.length], [1, 1, 2]);
+    assert.ok(text ? h.root.way.note.textContent.includes(text) : h.root.way.note.textContent === TEXT.ka.wayAsk, h.root.way.note.textContent);
+    h.sandbox.document.dispatchEvent({ type: 'fh:booking-car', detail: { slug: 'audi-q5' } }); await settle();
+    assert.strictEqual(setReads(h), 1);
+  }
+});
+
+test('საფასური ვერ წაიკითხა ან დოკუმენტი არ არის: „ოფისთან თანხმდება"; ციკლი არ იქმნება', async () => {
+  for (const fees of ['down', 'offline', null]) {
+    const h = await start({ fees, fields: Object.assign({}, WAY) }); await settle();
+    assert.strictEqual(h.root.way.note.textContent, TEXT.ka.wayAsk, String(fees)); assert.strictEqual(feeReads(h), 1);
+    h.type('dropoff', 'ქუთაისი'); h.submit(); await settle();
+    assert.strictEqual(feeReads(h), 1); assert.ok(sentDoc(h).oneWay === true && !('oneWayGel' in sentDoc(h)));
+    h.type('dropoff', 'ბათუმი'); h.type('oneway', '1'); await settle();
+    assert.strictEqual(feeReads(h), fees ? 2 : 1, 'ხელახალი არჩევანი ჩავარდნილს კიდევ ერთხელ ცდის; „არ არსებობს" პასუხია');
+  }
+});
+
+test('პასუხი 3 წამში არ მოვიდა: „ოფისთან თანხმდება"; გვიან მოსული თანხა მაინც ჩანს', async () => {
+  const h = await start({ fees: PHONE_FEE(150), feesAfter: 9000, fields: Object.assign({}, WAY) });
+  await h.advance(2999); assert.strictEqual(h.root.way.note.textContent, TEXT.ka.wayCheck);
+  await h.advance(1); assert.strictEqual(h.root.way.note.textContent, TEXT.ka.wayAsk);
+  await h.advance(6000); assert.ok(h.root.way.note.textContent.includes('+150 ₾')); assert.strictEqual(feeReads(h), 1);
+});
+
+test('„გაგზავნა" შემოწმების დროს: პასუხს ელოდება, ნაჩვენებს აჩვენებს და მეორე დაჭერაზე წერს', async () => {
+  const h = await start({ fees: PHONE_FEE(150), feesAfter: 1000, fields: Object.assign({}, WAY) });
+  h.submit(); await settle(); assert.strictEqual(h.db.writes.length, 0);
+  await h.advance(1000);
+  assert.strictEqual(h.db.writes.length, 0); assert.strictEqual(h.root.status.textContent, T.priceChanged); assert.ok(h.root.way.note.textContent.includes('+150 ₾'));
+  h.submit(); await settle(); assert.strictEqual(sentDoc(h).oneWayGel, 150); assert.strictEqual(feeReads(h), 1);
+});
+
+test('`_settings` ვერ წაიკითხა: ტელეფონის თანხა არც ჩანს და არც ქეშდება; ხელით შეტანილი ჩანს', async () => {
+  for (const [fees, text] of [[PHONE_FEE(150), ''], [byHand(80), '+80 ₾']]) {
+    const tab = {}, h = await start({ fees, tab, settings: 'down', fields: Object.assign({}, WAY, { car_slug: '', requested_car: '' }) }); await settle();
+    assert.ok(text ? h.root.way.note.textContent.includes(text) : h.root.way.note.textContent === TEXT.ka.wayAsk); assert.deepStrictEqual(Object.keys(tab), []);
+    h.type('oneway', '1'); await settle(); assert.deepStrictEqual([feeReads(h), setReads(h)], text ? [1, 1] : [2, 2]);
+  }
+});
+
+test('ტაბის ქეში: მომდევნო გვერდი 5 წუთში აღარ კითხულობს, მერე კი — ისევ', async () => {
+  const tab = {}, o = () => ({ tab, fees: PHONE_FEE(150), fields: Object.assign({ car_slug: '', requested_car: '' }, WAY) });
+  const a = await start(o()); await settle(); assert.strictEqual(feeReads(a), 1);
+  const b = await start(o()); await settle(); assert.deepStrictEqual(b.fetched, []); assert.ok(b.root.way.note.textContent.includes('+150 ₾'));
+  const c = JSON.parse(tab['rentup.fees.v1']); c.at -= 5 * 60 * 1000; tab['rentup.fees.v1'] = JSON.stringify(c);
+  const d = await start(o()); await settle(); assert.strictEqual(feeReads(d), 1);
+  const bad = await start({ tab: { 'rentup.fees.v1': '{' }, fees: PHONE_FEE(150), fields: Object.assign({}, WAY) }); await settle(); assert.strictEqual(feeReads(bad), 1);
+  const list = await start({ cachedFleet: FEE(150), fees: PHONE_FEE(999), fields: Object.assign({}, WAY) }); await settle(); assert.strictEqual(feeReads(list), 0, 'კატალოგის სია საკმარისია');
+});
+
+test('საფასურის ხელით ჩაწერილი ძველი თანხა არ ითქმის, როცა აპისა უფრო ახალია და `_settings` ვერ წაიკითხა', async () => {
+  const both = byHand(80, PHONE_FEE(150)), handLast = { oneWayGel: 150, updatedAt: ago(100 * 24 * HOUR), web: byHand(80).web };
+  for (const car of ['', 'audi-q5']) for (const [fees, text] of [[both, ''], [handLast, '+80 ₾'], [byHand(80), '+80 ₾']]) {
+    const tab = {}, h = await start({ fees, tab, settings: 'down', fields: Object.assign({}, WAY, { car_slug: car }) }); await settle();
+    const note = h.root.way.note.textContent;
+    assert.ok(text ? note.includes(text) : note === TEXT.ka.wayAsk, car + note); assert.deepStrictEqual(Object.keys(tab), []);
+    h.submit(); await settle(); assert.strictEqual(sentDoc(h).oneWayGel, text ? 80 : undefined);
+  }
+  /* „არ არსებობს" წაკითხულია: გამორთულია და ხელით ჩაწერილი მოქმედებს. */
+  for (const car of ['', 'audi-q5']) { const h = await start({ fees: both, settings: null, fields: Object.assign({}, WAY, { car_slug: car }) }); await settle(); assert.ok(h.root.way.note.textContent.includes('+80 ₾'), car); assert.strictEqual(feeReads(h), 1); }
+});
+
+test('5 წუთზე მეტხანს ღია გვერდი: გაგზავნისას საფასური ერთხელ იკითხება თავიდან', async () => {
+  const MIN = 60 * 1000, o = () => ({ fees: byHand(150), fields: Object.assign({}, WAY) });
+  const same = await start(o()); await settle(); same.skew(6 * MIN); same.submit(); await settle();
+  assert.deepStrictEqual([feeReads(same), setReads(same), sentDoc(same).oneWayGel], [2, 1, 150]);
+  const young = await start(o()); await settle(); young.skew(4 * MIN); young.submit(); await settle();
+  assert.deepStrictEqual([feeReads(young), sentDoc(young).oneWayGel], [1, 150]);
+  for (const [next, want] of [[byHand(180), 180], [null, undefined]]) {
+    const opts = o(), h = await start(opts); await settle(); h.skew(6 * MIN); opts.fees = next;
+    h.submit(); await settle();
+    assert.strictEqual(h.db.writes.length, 0); assert.strictEqual(h.root.status.textContent, want ? T.priceChanged : T.recheck);
+    assert.ok(want ? h.root.way.note.textContent.includes('+180 ₾') : h.root.way.note.textContent === TEXT.ka.wayAsk);
+    h.submit(); await settle(); assert.deepStrictEqual([feeReads(h), sentDoc(h).oneWayGel], [2, want]);
+  }
+  for (const fail of ['down', 'offline']) { const opts = o(), h = await start(opts); await settle(); h.skew(6 * MIN); opts.fees = fail; h.submit(); await settle(); assert.deepStrictEqual([feeReads(h), sentDoc(h).oneWayGel], [2, 150], fail); }
+  const opts = o(), slow = await start(opts); await settle(); slow.skew(6 * MIN); opts.feesAfter = 9000; opts.fees = byHand(999);
+  slow.submit(); await slow.advance(2999); assert.strictEqual(slow.db.writes.length, 0); await slow.advance(1); assert.strictEqual(sentDoc(slow).oneWayGel, 150);
+  /* კატალოგის სიიდან აღებული თანხაც ძველდება; ჩვეულებრივი ჯავშანი კი არაფერს კითხულობს. */
+  const list = await start({ cachedFleet: { _fees: byHand(150) }, fees: byHand(180), fields: Object.assign({}, WAY) }); await settle(); assert.strictEqual(feeReads(list), 0);
+  list.skew(6 * MIN); list.submit(); await settle(); assert.deepStrictEqual([feeReads(list), list.db.writes.length], [1, 0]);
+  /* მანქანის გარეშე: გადამრთველი სიიდანაა ცნობილი — ტელეფონის ახალი თანხა ითვლება. */
+  const noCar = await start({ cachedFleet: FEE(150), fees: PHONE_FEE(180), fields: Object.assign({}, WAY, { car_slug: '', requested_car: '' }) }); await settle();
+  noCar.skew(6 * MIN); noCar.submit(); await settle(); assert.strictEqual(noCar.db.writes.length, 0); assert.ok(noCar.root.way.note.textContent.includes('+180 ₾'), noCar.root.way.note.textContent);
+  /* გადამრთველი უცნობია და აპმა ამასობაში გამოაქვეყნა: ხელით ჩაწერილი აღარ იწერება. */
+  const dark = { fees: byHand(80), settings: 'down', fields: Object.assign({}, WAY) }, d = await start(dark); await settle(); assert.ok(d.root.way.note.textContent.includes('+80 ₾'));
+  d.skew(6 * MIN); dark.fees = byHand(80, PHONE_FEE(150)); d.submit(); await settle(); assert.strictEqual(d.db.writes.length, 0); assert.strictEqual(d.root.way.note.textContent, TEXT.ka.wayAsk);
+  const plainOne = await start(o()); await settle(); plainOne.type('oneway', ''); plainOne.skew(6 * MIN); plainOne.submit(); await settle(); assert.deepStrictEqual([feeReads(plainOne), plainOne.docs().length], [1, 1]);
+});
+
+test('მანქანას დადასტურებული ფასი არ აქვს: საფასური იწერება, მაგრამ ჯამად არ იქცევა', async () => {
+  const h = await start({ cars: {}, fleet: null, cachedFleet: FEE(150), fields: Object.assign({}, WAY) }); await settle();
+  assert.ok(h.root.way.sum.textContent.includes('+150 ₾') && !h.root.way.sum.textContent.includes(T.due));
+  h.submit(); await settle(); const d = sentDoc(h);
+  assert.deepStrictEqual([d.priceSource, d.rentalGel, d.paymentDueGel, d.oneWay, d.oneWayGel], ['none', 0, 0, true, 150]);
+});
+
+test('ძველი, ქეშირებული HTML ახალი ველების გარეშე: დიალოგი იხსნება, ითვლის, ამოწმებს და აგზავნის ზუსტად ძველებურად', async () => {
+  let old = null;
+  try { old = require('child_process').execFileSync('git', ['show', '0412448:static/booking.js'], { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1e8 }).toString(); } catch (e) { /* ისტორიის გარეშე კლონი */ }
+  for (const lang of ['ka', 'ar']) for (const write of [undefined, 'deniedFull', 'denied']) {
+    const run = async (src) => {
+      const h = await start({ oldMarkup: true, dialog: true, lang, write, cachedFleet: FEE(150), fees: PHONE_FEE(150), tab: {}, fields: { name: 'N', dropoff: 'Batumi' } }, src);
+      h.tap('audi-q5', 'Audi Q5'); await settle(); assert.strictEqual(h.dialog.hidden, false);
+      const seen = [h.root.quote.textContent]; h.submit(); await settle();
+      seen.push(h.db.writes.length, h.root.errs.name.textContent); h.type('name', 'Nino'); h.submit(); await settle();
+      seen.push(h.root.status.textContent, h.root.done.hidden, h.root.done.wa.text, h.root.failWa.text, h.fetched.slice());
+      return { h, quote: seen[0], all: JSON.stringify([seen, h.db.writes.map((w) => w.data)]) };
+    };
+    const now = await run();
+    assert.ok(/100 ₾/.test(now.quote), now.quote); assert.strictEqual(now.h.db.writes.length, write ? 2 : 1);
+    assert.strictEqual(now.h.root.done.hidden, write === 'denied'); ONEWAY_KEYS.forEach((k) => assert.ok(!(k in now.h.db.writes[0].data)));
+    if (old) assert.strictEqual(now.all, (await run(old)).all, lang + write);
+  }
+});
+
+test('ოფისის ხაზი: სხვა ქალაქის მოთხოვნაზე შენიშვნა ქართულად თანხით იწყება; ჩვეულებრივზე უცვლელია', async () => {
+  const notes = async (o, f) => { const h = await start(Object.assign({ fields: Object.assign({}, WAY, f) }, TUNNEL, o)); h.submit(); await h.advance(3000); return sentDoc(h).notes; };
+  const known = { cachedFleet: FEE(150) };
+  assert.strictEqual(await notes(Object.assign({ lang: 'ar', dir: 'rtl' }, known), { dropoff: '\u2067Batumi\u2069', notes: ' baby seat ' }), 'სხვა ქალაქში დატოვება: Batumi — +150 ₾\nbaby seat');
+  assert.strictEqual(await notes({ cachedFleet: FEE(99.5), lang: 'en' }, {}), 'სხვა ქალაქში დატოვება: ბათუმი — +99.50 ₾');
+  assert.strictEqual(await notes({ cachedFleet: {} }, { notes: 'x' }), 'სხვა ქალაქში დატოვება: ბათუმი — თანხა შესათანხმებელია\nx');
+  const line = 'სხვა ქალაქში დატოვება: ' + 'ბ'.repeat(160) + ' — +150 ₾\n', long = await notes(known, { dropoff: 'ბ'.repeat(160), notes: 'n'.repeat(2000) });
+  assert.strictEqual(long, line + 'n'.repeat(2000 - line.length));
+  const cut = await notes(known, { dropoff: 'ბ'.repeat(160), notes: 'n'.repeat(2000 - line.length - 1) + '😀' });
+  assert.strictEqual(cut, line + 'n'.repeat(2000 - line.length - 1), 'ნახევარი სმაილი არ იჭრება');
+  assert.strictEqual(await notes(known, { oneway: '', notes: ' as is ' }), ' as is ');
+});
+
+test('საფასური შეიცვალა და გაგზავნა შეჩერდა: WhatsApp-ის ბმულებიც ახალ თანხას ამბობს', async () => {
+  const opts = { fees: byHand(150), fields: Object.assign({}, WAY) }, h = await start(opts); await settle();
+  assert.ok(h.root.wa.text.includes('(+150 ₾)')); h.skew(6 * 60 * 1000); opts.fees = byHand(200);
+  h.submit(); await settle();
+  assert.strictEqual(h.db.writes.length, 0); assert.ok(h.root.way.note.textContent.includes('+200 ₾'));
+  for (const l of [h.root.wa, h.root.failWa]) assert.ok(l.text.includes('(+200 ₾)') && !l.text.includes('150'), l.text);
 });
 
 (async function () {

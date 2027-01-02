@@ -580,6 +580,52 @@ const tests = {
     const q = await ready({ store: { 'agents/agent1': prof } }, Object.assign({ daily: '90' }, MAY)); await q.app.send(); await tick();
     const [[, b], [, s]] = q.log.sets[0]; check(b, s, prof); assert.strictEqual(s.created, 'SERVER_TIME'); assert.strictEqual(b.created, 'SERVER_TIME');
   },
+  async 'სხვა ქალაქში დატოვება: ემატება მხოლოდ იმას, რასაც სტუმარი იხდის — საკომისიო, სტანდარტული და ქირა უცვლელია'() {
+    const fees = (f) => FLEET(true).concat(rest('fleet', '_fees', f)), by = (o) => Object.assign({ daily: '90' }, MAY, o), phone = { oneWayGel: 150.5, updatedAt: ago(HOUR) };
+    const plain = await ready({ fleet: fees(phone) }, by()); assert.ok(!plain.root.innerHTML.includes('+150.50 ₾') && /data-city hidden/.test(plain.root.innerHTML));
+    const com = (p) => p.root.innerHTML.match(/data-commission>([^<]+)/)[1], before = com(plain);
+    await plain.app.send(); await tick(); const [[, b0], [, s0]] = plain.log.sets[0];
+    ['oneWay', 'oneWayGel', 'dropoff'].forEach((k) => assert.ok(!(k in b0), k));
+    const p = await ready({ fleet: fees(phone) }, by({ oneWay: '1', dropoff: ' ბათუმი ' })); p.app.render();
+    assert.ok(p.root.innerHTML.includes('<span>სხვა ქალაქში დატოვება</span><b>+150.50 ₾</b>') && p.root.innerHTML.includes(p.w.FH_AGENT.TEXT.ka.wayApart) && /data-city>/.test(p.root.innerHTML));
+    assert.strictEqual(com(p), before);
+    await p.app.send(); await tick(); const [[, b], [, s]] = p.log.sets[0];
+    same(b, JSON.parse(JSON.stringify(Object.assign({}, b0, { dropoff: 'ბათუმი', oneWay: true, oneWayGel: 150.5, paymentDueGel: b0.paymentDueGel + 150.5, notes: 'აგენტი: ნინო ბერიძე — სასტუმრო ივერია\nსხვა ქალაქში დატოვება: ბათუმი — +150.50 ₾\nbaby seat' }))));
+    same(s, JSON.parse(JSON.stringify(s0)), 'გაყიდვის ჩანაწერი იგივეა');
+    assert.deepStrictEqual(p.log.fetched, plain.log.fetched, 'საფასური იმავე ორი სიიდანაა — ახალი წაკითხვა არ არის'); assert.strictEqual(p.log.fetched.length, 2);
+    /* უცნობი: არ არის, ძველია, ნული, ტექსტი */
+    for (const f of [{}, { oneWayGel: 150, updatedAt: ago(73 * HOUR) }, { oneWayGel: 0, updatedAt: ago(HOUR) }, { oneWayGel: '150', updatedAt: ago(HOUR) }]) {
+      const q = await ready({ fleet: fees(f) }, by({ oneWay: '1', dropoff: 'ბათუმი' })); q.app.render(); assert.ok(q.root.innerHTML.includes(q.w.FH_AGENT.TEXT.ka.wayAsk));
+      await q.app.send(); await tick(); const d = q.log.sets[0][0][1]; assert.ok(d.oneWay === true && !('oneWayGel' in d)); assert.strictEqual(d.paymentDueGel, b0.paymentDueGel); assert.strictEqual(d.notes, 'აგენტი: ნინო ბერიძე — სასტუმრო ივერია\nსხვა ქალაქში დატოვება: ბათუმი — თანხა შესათანხმებელია\nbaby seat');
+    }
+  },
+  async 'აგენტის ჯავშანი: ყველაზე გრძელი შენიშვნა 2000-ში ეტევა და ოფისის ხაზები არ იჭრება'() {
+    const who = Object.assign({}, PROFILE, { name: 'ა'.repeat(120), place: 'ბ'.repeat(160) }), city = 'გ'.repeat(160), head = 'აგენტი: ' + who.name + ' — ' + who.place + '\nსხვა ქალაქში დატოვება: ' + city + ' — +99999.99 ₾\n';
+    const p = await ready({ fleet: FLEET(true).concat(rest('fleet', '_fees', manual({ oneWayGel: 99999.99 }))), store: { 'agents/agent1': who } }, Object.assign({}, MAY, { oneWay: '1', dropoff: city, note: 'n'.repeat(1500) }));
+    await p.app.send(); await tick(); const n = p.log.sets[0][0][1].notes; assert.strictEqual(n, head + 'n'.repeat(Math.min(1500, 2000 - head.length))); assert.ok(n.length <= 2000);
+  },
+  async 'გადახედვა: სტუმარი სულ იხდის = ქირა აგენტის ფასით + საფასური; დეპოზიტი ცალკეა'() {
+    const fees = (f) => FLEET(true).concat(rest('fleet', '_fees', f)), at = { updatedAt: ago(HOUR) };
+    for (const l of ['ka', 'en', 'ru']) for (const [f, way, total, key] of [[{ oneWayGel: 150.5, ...at }, {}, '270 ₾', 'total'], [{ oneWayGel: 150.5, ...at }, { oneWay: '1', dropoff: 'Batumi' }, '420.50 ₾', 'total'], [{}, { oneWay: '1', dropoff: 'Batumi' }, '270 ₾', 'totalAsk']]) {
+      const p = await ready({ fleet: fees(f) }, Object.assign({ daily: '90' }, MAY, way)); p.app.lang(l); const T = p.w.FH_AGENT.TEXT[l], h = p.app.previewHtml();
+      assert.ok(T[key] && T.depositPlus && h.includes('<span>' + T[key] + '</span><b data-total>' + total + '</b>'), l + total + h);
+      assert.ok(h.includes('<span>' + T.depositPlus + '</span><b>100 ₾</b>') && h.indexOf('data-total') < h.indexOf(T.depositPlus) && h.indexOf(T.depositPlus) < h.indexOf('data-commission'));
+      assert.ok(h.includes('data-commission>51 ₾'), h);      /* 210-ის 10% + 60-ის 50% */
+    }
+    const bad = await ready({ fleet: fees({}) }, Object.assign({ daily: '1' }, MAY)); assert.ok(bad.app.previewHtml().includes('data-total>—<'));
+  },
+  async 'სხვა ქალაქი: ქალაქი სავალდებულოა, თბილისზე დაბრუნება ყველაფერს შლის, შეცვლილი თანხა ჯერ ჩანს'() {
+    for (const city of ['', 'ბ', ' \u200E ', 'x'.repeat(161)]) { const p = await ready({}, Object.assign({ oneWay: '1', dropoff: city }, MAY)); await p.app.send(); assert.strictEqual(p.log.commits, 0); assert.ok(p.app.state.errors.dropoff); p.app.set('oneWay', ''); assert.ok(!p.app.state.errors.dropoff); await p.app.send(); await tick(); assert.strictEqual(p.log.commits, 1); assert.ok(!('oneWay' in p.log.sets[0][0][1]) && !('dropoff' in p.log.sets[0][0][1])); }
+    const fee = (n) => FLEET(true).concat(rest('fleet', '_fees', manual({ oneWayGel: n }))), o = { fleet: fee(100) }, p = await ready(o, Object.assign({ oneWay: '1', dropoff: 'ბათუმი' }, MAY));
+    p.app.render(); p.app.state.lists.at -= 31 * 60 * 1000; o.fleet = fee(120);
+    await p.app.send(); assert.strictEqual(p.log.commits, 0); assert.strictEqual(p.app.state.msg.key, 'priceChanged'); assert.ok(p.root.innerHTML.includes('+120 ₾'));
+    await p.app.send(); await tick(); assert.strictEqual(p.log.sets[0][0][1].oneWayGel, 120);
+  },
+  '`_fees` აგენტის სიაში მანქანა არ არის; სამივე ენას ახალი სტრიქონები აქვს'() {
+    const A = page().w.FH_AGENT, f = rest('fleet', '_fees', { oneWayGel: 150, p1: 9, name: 'Fees', updatedAt: ago(HOUR) });
+    for (const on of [true, false]) same(A.fleetOf(BUILT, FLEET(on).concat(f)), JSON.parse(JSON.stringify(A.fleetOf(BUILT, FLEET(on)))));
+    ['ka', 'en', 'ru'].forEach((l) => ['way', 'wayHome', 'wayAway', 'city', 'eCity', 'wayFee', 'wayAsk', 'wayApart'].forEach((k) => assert.ok(A.TEXT[l][k] && !/[13-9]\d|100/.test(A.TEXT[l][k]), l + k)));
+  },
 };
 (async () => {
   let failed = 0;

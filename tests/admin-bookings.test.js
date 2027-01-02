@@ -365,6 +365,32 @@ test('კონსოლი: აგენტის ჯავშნის წა�
   const q = consolePage({ saleFails: true, docs: { a: PEND() } }); await tick(); q.card('a').slots['[data-del]'].onclick(); assert.ok(q.asked[0].includes('თუ აგენტის')); const r = consolePage({ math: '', sales: { a: SALE() }, docs: { a: PEND() } }); await tick(); r.card('a').slots['[data-del]'].onclick(); assert.ok(r.asked[0].includes('საკომისიო'));
 });
 
+test('სხვა ქალაქში დატოვება: თანხა ან „შესათანხმებელია", ქალაქით; ჩვეულებრივი ჯავშანი უცვლელია', async () => {
+  const { B } = load(), way = (o) => B.view('x', doc(o), Date.now()).oneWay;
+  assert.strictEqual(way({ oneWay: true, oneWayGel: 150, dropoff: 'ბათუმი' }), '+150 ₾ · ბათუმი');
+  assert.strictEqual(way({ oneWay: true, oneWayGel: 99.5, dropoff: 'ბათუმი' }), '+99.50 ₾ · ბათუმი');
+  [undefined, 0, '150', NaN].forEach((v) => assert.strictEqual(way({ oneWay: true, oneWayGel: v, dropoff: 'ბათუმი' }), 'თანხა შესათანხმებელია · ბათუმი'));
+  [undefined, false, 'true', 1].forEach((v) => assert.strictEqual(way({ oneWay: v, oneWayGel: 150, dropoff: 'ბათუმი' }), ''));
+  const p = consolePage({ docs: { a: PEND({ oneWay: true, oneWayGel: 150, dropoff: '<b>Batumi</b>' }), b: PEND({ dropoff: 'Batumi' }) } });
+  await tick();
+  const [a, b] = p.box.innerHTML.split('<article').slice(1);
+  assert.ok(a.includes('<span>სხვა ქალაქში დატოვება</span><b>+150 ₾ · &lt;b&gt;Batumi&lt;/b&gt;</b>') && !a.includes('<span>დაბრუნება</span>'), a);
+  assert.ok(b.includes('<span>დაბრუნება</span><b>Batumi</b>') && !b.includes('სხვა ქალაქში'));
+});
+
+test('კონსოლი: სხვა ქალაქის საფასური დღევანდელს ედარება; დაბრუნების ადგილი არჩევანის გარეშე — წყნარი შენიშვნა', async () => {
+  const at = new Date().toISOString(), docs = { same: PEND({ oneWay: true, oneWayGel: 150, dropoff: 'Batumi' }), old: PEND({ oneWay: true, oneWayGel: 100, dropoff: 'Batumi' }), ask: PEND({ oneWay: true, dropoff: 'Batumi' }), typed: PEND({ dropoff: ' Batumi ' }), none: PEND({ dropoff: '' }) };
+  const NOTE = 'დაბრუნების ადგილი მითითებულია — შეამოწმეთ, თბილისშია თუ არა';
+  const p = consolePage({ docs, fleet: { _fees: { web: { oneWayGel: 150, at, by: 'panel' } } } }); await tick();
+  const low = (q, id) => q.card(id).slots['[data-low]'].innerHTML || '';
+  assert.ok(low(p, 'old').includes('⚠') && low(p, 'old').includes('100 ₾') && low(p, 'old').includes('150 ₾') && low(p, 'old').includes('შეიძლება შეცვლილიყო'), low(p, 'old'));
+  ['same', 'ask', 'typed', 'none'].forEach((id) => assert.ok(!low(p, id).includes('საფასური'), id + low(p, id)));
+  const html = (q, id) => q.box.innerHTML.split('<article').find((x) => x.includes('data-id="' + id + '"'));
+  assert.ok(html(p, 'typed').includes(NOTE)); ['same', 'old', 'ask', 'none'].forEach((id) => assert.ok(!html(p, id).includes(NOTE), id));
+  const unset = consolePage({ docs }); await tick(); assert.ok(low(unset, 'same').includes('150 ₾') && low(unset, 'same').includes('დაყენებული არ არის')); assert.ok(!low(unset, 'ask').includes('საფასური'));
+  for (const o of [{ fleetFails: true }, { noRates: true }]) { const q = consolePage(Object.assign({ docs }, o)); await tick(); Object.keys(docs).forEach((id) => assert.ok(!low(q, id).includes('საფასური'), id)); await buttonsWork(q, Object.keys(docs)); }
+});
+
 (async function () {
   let failed = 0;
   process.exitCode = 1;

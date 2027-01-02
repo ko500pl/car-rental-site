@@ -1253,6 +1253,12 @@ html.booking-open,body.booking-open{{overflow:hidden}}
 .inquiry-notes{{grid-column:1/-1}}
 .inquiry-grid .inquiry-driver{{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink-2);min-height:44px}}
 .inquiry-grid .inquiry-driver input{{width:22px;height:22px;flex:none;padding:0;border-radius:5px;accent-color:var(--accent)}}
+.inquiry-way{{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0;margin:0;padding:0;border:0}}
+.inquiry-way legend{{padding:0 0 5px;font-size:12px;color:var(--muted)}}
+.inquiry-grid .inquiry-way label{{display:flex;align-items:center;gap:8px;min-width:0;min-height:46px;padding:6px 10px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.25;cursor:pointer}}
+.inquiry-grid .inquiry-way label:has(input:checked){{border-color:var(--accent)}}
+.inquiry-grid .inquiry-way input{{width:20px;height:20px;flex:none;padding:0;accent-color:var(--accent)}}
+.inquiry-way p{{grid-column:1/-1;margin:0;color:var(--ink);font-size:14px;line-height:1.45;font-weight:600}}
 /* გაგზავნის ღილაკი, სტატუსი და ჩავარდნის შემდეგი ნაბიჯი ფურცლის ქვედა კიდეს
    ეკვრის — ფორმა მათ ქვეშ იძვრის და ისინი ყოველთვის ჩანს. */
 .inquiry-foot{{position:sticky;bottom:0;z-index:2;margin:14px -28px 0;padding:10px 28px 18px;background:var(--surface);border-top:1px solid var(--line)}}

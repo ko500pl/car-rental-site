@@ -444,6 +444,38 @@ async function check(label, expectAllow, p) {
   await check('ერთ batch-ში შექმნილს `created` ზუსტად ერთი აქვს', true, same('ag5'));
   await check('ჩანაცვლებული ჯავშნის `created` გაყიდვისას აღარ უდრის', false, same('ag4'));
 
+  /* ── სხვა ქალაქში დატოვება (2027-01-02) ────────────────────────────────
+     ჯავშანს ორი არასავალდებულო ველი ემატება: oneWay (მხოლოდ true) და oneWayGel
+     (0–100 000 და მხოლოდ oneWay-თან ერთად). ყოველი DENY გამავალისგან ერთი რამით განსხვავდება. */
+  console.log('— სხვა ქალაქში დატოვება (oneWay, oneWayGel)');
+  const away = (over = {}) => booking(A, Object.assign({ dropoff: 'ბათუმი', oneWay: true, oneWayGel: 150, paymentDueGel: 675 }, over));
+  const free = () => without(away({ paymentDueGel: 525 }), 'oneWayGel');
+  await check('საფასურით (oneWay true, oneWayGel 150)', true, create(tA, 'bookings/ow1', away(), ['created']));
+  await check('საფასური უცნობია (მხოლოდ oneWay true)', true, create(tA, 'bookings/ow2', free(), ['created']));
+  await check('ათწილადი საფასური (99.5)', true, create(tA, 'bookings/ow3', away({ oneWayGel: 99.5, paymentDueGel: 624.5 }), ['created']));
+  await check('ზღვრები: 0', true, create(tA, 'bookings/ow4', away({ oneWayGel: 0, paymentDueGel: 525 }), ['created']));
+  await check('ზღვრები: 100 000', true, create(tA, 'bookings/ow5', away({ oneWayGel: 100000, paymentDueGel: 100525 }), ['created']));
+  await check('oneWay false', false, create(tA, 'bookings/owx1', Object.assign(free(), { oneWay: false }), ['created']));
+  await check('oneWay false საფასურით', false, create(tA, 'bookings/owx2', away({ oneWay: false }), ['created']));
+  await check("oneWay ტექსტად ('true')", false, create(tA, 'bookings/owx3', Object.assign(free(), { oneWay: 'true' }), ['created']));
+  await check('oneWay რიცხვად (1)', false, create(tA, 'bookings/owx4', Object.assign(free(), { oneWay: 1 }), ['created']));
+  await check('oneWay null', false, create(tA, 'bookings/owx5', Object.assign(free(), { oneWay: null }), ['created']));
+  await check('oneWayGel oneWay-ის გარეშე', false, create(tA, 'bookings/owx6', without(away(), 'oneWay'), ['created']));
+  await check('oneWayGel უარყოფითი', false, create(tA, 'bookings/owx7', away({ oneWayGel: -1 }), ['created']));
+  await check("oneWayGel ტექსტად ('150')", false, create(tA, 'bookings/owx8', away({ oneWayGel: '150' }), ['created']));
+  await check('oneWayGel null', false, create(tA, 'bookings/owx9', away({ oneWayGel: null }), ['created']));
+  await check('oneWayGel 100 000-ზე მეტი', false, create(tA, 'bookings/owx10', away({ oneWayGel: 100001, paymentDueGel: 100526 }), ['created']));
+  await check('კლიენტი საფასურს მერე ვერ ცვლის', false, update(tA, 'bookings/ow1', { oneWayGel: 1 }));
+  await check('კლიენტი ასეთ მოთხოვნასაც აუქმებს', true, update(tA, 'bookings/ow1', { status: 'cancelled' }));
+  await check('აგენტი: ჯავშანი საფასურით + გაყიდვა ერთად', true, sell(tG, 'owa1', G, {}, { dropoff: 'ბათუმი', oneWay: true, oneWayGel: 150, paymentDueGel: 810 }));
+  await check('აგენტი: საფასური უცნობია + გაყიდვა ერთად', true, sell(tG, 'owa2', G, {}, { dropoff: 'ბათუმი', oneWay: true }));
+  /* წესების ძრავა ერთ მოთხოვნაზე 1000 გამოსახულებას ითვლის: ყველაზე გრძელი ჩანაწერიც უნდა ეტეოდეს. */
+  await check('აგენტი: უდიდესი ჯავშანი, ყველა ველი ორივე ახლის ჩათვლით + გაყიდვა', true, sell(token(LONG, {}, 'password'), 'owa3', LONG,
+    { agentName: 'ნ'.repeat(120), agentPlace: 'თ'.repeat(160), carSlug: 'a'.repeat(80), carName: 'ა'.repeat(120), end: '2028-01-25', days: 365, stdGel: 1, soldGel: 1000000 },
+    { carSlug: 'a'.repeat(80), carName: 'ა'.repeat(120), end: '2028-01-25', days: 365, dailyRateGel: 2739.73, rentalGel: 1000000, paymentDueGel: 1100300, notes: 'შ'.repeat(2000), name: 'გ'.repeat(120), phone: '1'.repeat(32),
+      drivers: 2, email: 'guest@example.com', dropoff: 'ა'.repeat(160), pickup: 'ა'.repeat(160), withDriver: false, flight: 'TK 386', pageUrl: 'https://rentup.ge/agent/', oneWay: true, oneWayGel: 100000 }));
+  await check('აგენტი: საფასური oneWay-ის გარეშე + გაყიდვა', false, sell(tG, 'owax1', G, {}, { dropoff: 'ბათუმი', oneWayGel: 150, paymentDueGel: 810 }));
+
   console.log(failed ? `\n${failed} / ${n} ჩავარდა` : `\nყველა ${n} გავიდა`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error('HARNESS ERROR', e); process.exit(2); });

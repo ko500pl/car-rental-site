@@ -91,11 +91,20 @@
   }
   function gel(v) { return Math.round(Number(v) || 0) + ' ₾'; }
 
+  /* სხვა ქალაქში დატოვება: თანხა (ზუსტად, თეთრებით) ან „შესათანხმებელია", და ქალაქი. */
+  function feeText(n) { return (n % 1 ? n.toFixed(2) : n) + ' ₾'; }
+  function oneWayText(d) {
+    if (d.oneWay !== true) return '';
+    var n = d.oneWayGel, city = String(d.dropoff || '').trim();
+    return (typeof n === 'number' && isFinite(n) && n > 0 ? '+' + feeText(n) : 'თანხა შესათანხმებელია') + (city ? ' · ' + city : '');
+  }
+
   /* მანქანის დღევანდელი უმცირესი ტარიფი (admin-rates.js). თუ ის სკრიპტი ან `fleet` ვერ
      ჩაიტვირთა, გვერდი ძველებურად ჩაშენებულ ტარიფებს ადარებს. */
-  var prices = null;
+  var prices = null, fee = null;      /* fee: null — სია არ წაკითხულა, შესადარებელი არაფერია */
   function setPrices(docs, failed) {
     var built = (window.FH_ADMIN_CFG || {}).rates || {};
+    try { fee = docs && !failed ? R.fee(docs) : null; } catch (e) { fee = null; }
     try { prices = R.make((window.FH_ADMIN_CFG || {}).tiers || built, docs, failed); } catch (e) { prices = { state: 'failed', least: function (slug) { return Number(Object.prototype.hasOwnProperty.call(built, slug) && built[slug]) || 0; }, tier: function () { return 0; } }; }
   }
   setPrices(null);
@@ -110,6 +119,16 @@
     var days = Number(d.days), rental = Number(d.rentalGel);
     return (rate > 0 && rate < least) || (days > 0 && rental < Math.round(least * days)) ? LOW : '';
   }
+
+  /* საფასურიც კლიენტის ბრაუზერიდან მოდის — დღევანდელს ვადარებთ, როგორც ფასს. */
+  function feeWarning(d) {
+    var n = d.oneWayGel;
+    if (!fee || d.oneWay !== true || typeof n !== 'number' || (fee.known && fee.gel === n)) return '';
+    return '⚠ ჯავშანში სხვა ქალაქში დატოვების საფასური ' + feeText(n) + ' წერია, ' +
+      (fee.known ? 'დღევანდელი კი ' + feeText(fee.gel) + '-ია' : 'დღეს კი საფასური დაყენებული არ არის') + ' — გადაამოწმეთ (მოთხოვნის მერე ის შეიძლება შეცვლილიყო)';
+  }
+  /* კლიენტმა ადგილი ჩაწერა, არჩევანს კი არ შეხებია: შეიძლება „Batumi" ეწეროს საფასურის გარეშე. */
+  var PLACE = 'დაბრუნების ადგილი მითითებულია — შეამოწმეთ, თბილისშია თუ არა';
 
   /* Firestore-ის დოკუმენტი → ის, რაც ბარათზე იწერება. */
   function view(id, d, now) {
@@ -142,6 +161,9 @@
       email: String(d.email || ''),
       pickup: String(d.pickup || ''),
       dropoff: String(d.dropoff || ''),
+      oneWay: oneWayText(d),
+      feeWarning: feeWarning(d),
+      placeNote: d.oneWay !== true && String(d.dropoff || '').trim() ? PLACE : '',
       flight: String(d.flight || ''),
       withDriver: d.withDriver === true,
       notes: String(d.notes || ''),
@@ -375,7 +397,7 @@
       return '<div class="bk-row"><span>' + esc(label) + '</span><b>' + (html || esc(value)) + '</b></div>';
     }
 
-    function lowHtml(v) { return v.lowPrice ? '<p class="bk-nocode">' + esc(v.lowPrice) + '</p>' : ''; }
+    function lowHtml(v) { return [v.lowPrice, v.feeWarning].map(function (w) { return w ? '<p class="bk-nocode">' + esc(w) + '</p>' : ''; }).join(''); }
     function card(v, highlight) {
       var contact = '';
       if (v.tel) contact += '<a class="btn sm" href="' + esc(v.tel) + '">📞 დარეკვა</a>';
@@ -398,7 +420,8 @@
         line('ფასი', v.price + (v.priceSource ? ' · ' + v.priceSource : '')) +
         '<div data-low>' + lowHtml(v) + '</div>' +
         '<div class="bk-agent" data-sale></div>' +
-        line('აღება', v.pickup) + line('დაბრუნება', v.dropoff) + line('რეისი', v.flight) +
+        line('აღება', v.pickup) + (v.oneWay ? line('სხვა ქალაქში დატოვება', v.oneWay) : line('დაბრუნება', v.dropoff)) +
+        (v.placeNote ? '<p class="bk-dim">' + esc(v.placeNote) + '</p>' : '') + line('რეისი', v.flight) +
         (v.withDriver ? line('მძღოლი', 'მძღოლით სჭირდება') : '') +
         line('შენიშვნა', v.notes) +
         line('ენა', v.langLabel) +

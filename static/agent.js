@@ -34,6 +34,7 @@
       free: 'თავისუფალია', busy: 'დაკავებულია', ask: 'დასაზუსტებელია', askHelp: '„დასაზუსტებელია“ ნიშნავს, რომ ახალი კალენდარი არ გვაქვს: მოთხოვნა გააგზავნეთ და RentUp დაგიდასტურებთ.', tier1: '1–6 დღე', tier7: '7–29 დღე', tier30: '30+ დღე', deposit: 'დეპოზიტი', season: 'სეზონური {p}% უკვე შედის',
       book: 'დაჯავშნა', noPrice: 'ამ მანქანის ფასი ახლა დადასტურებული არ არის — მიმართეთ RentUp-ს.', noCars: 'მანქანები ვერ მოიძებნა.', listFailed: 'მანქანების სია სრულად ვერ ჩაიტვირთა — ნაწილი შეიძლება აკლდეს.',
       back: 'მანქანებთან დაბრუნება', formTitle: 'ჯავშანი სტუმრისთვის', guest: 'სტუმრის სახელი', guestPhone: 'სტუმრის ტელეფონი / WhatsApp', phoneHint: '+995 5XX XX XX XX', pickup: 'აღების ადგილი (არასავალდებულო)', note: 'შენიშვნა (არასავალდებულო)', daily: 'ფასი დღეში, ₾', dailyHelp: 'სტანდარტული — {p} დღეში. შეგიძლიათ გაზარდოთ, შემცირება არ შეიძლება.',
+      way: 'სად დააბრუნებს სტუმარი მანქანას?', total: 'სტუმარი სულ იხდის', totalAsk: 'სტუმარი სულ იხდის, სხვა ქალაქის საფასურის გარეშე', depositPlus: 'პლუს დასაბრუნებელი დეპოზიტი', wayHome: 'თბილისში', wayAway: 'სხვა ქალაქში', city: 'ქალაქი', eCity: 'ჩაწერეთ ქალაქი (მინიმუმ 2 ასო).', wayFee: 'სხვა ქალაქში დატოვება', wayAsk: 'სხვა ქალაქში დატოვების საფასური ოფისთან თანხმდება.', wayApart: 'ეს საფასური საკომისიოში არ ითვლება.',
       std: 'სტანდარტული თანხა', sold: 'სტუმარი იხდის', commission: 'თქვენი საკომისიო', ifConfirmed: 'საკომისიო მაშინ ითვლება, როცა RentUp ჯავშანს დაადასტურებს.', busyWarn: 'ამ თარიღებზე მანქანა დაკავებული ჩანს. მოთხოვნის გაგზავნა მაინც შეგიძლიათ — სტუმარს ჯერ ნუ დაჰპირდებით.', askWarn: 'ახალი კალენდარი არ გვაქვს — სტუმარს დაპირდით მხოლოდ RentUp-ის დადასტურების მერე.',
       send: 'მოთხოვნის გაგზავნა', sending: 'იგზავნება…', sent: 'მოთხოვნა გაგზავნილია. RentUp შეამოწმებს და დაადასტურებს.', sendFailed: 'ვერ გაიგზავნა. რაც შეავსეთ, აქვეა — სცადეთ თავიდან.', sendDenied: 'მოთხოვნა არ მიიღეს: ოფისმა თქვენი პროფილი შეცვალა ან გამორთო. განაახლეთ გვერდი და სცადეთ თავიდან.', availChanged: 'კალენდარი ახლახან განახლდა — წაიკითხეთ გაფრთხილება ზემოთ. თუ მაინც გსურთ, გაგზავნეთ თავიდან.', leaveAsk: 'მოთხოვნა ჯერ კიდევ იგზავნება. თუ ახლა გახვალთ, შეიძლება საერთოდ არ გაიგზავნოს. მაინც გავიდეთ?', leftPending: 'წინა მოთხოვნა შეიძლება არ გაგზავნილა. შედით თავიდან და შეამოწმეთ „ჩემი ჯავშნები“, სანამ ხელახლა გააგზავნით.', profileBad: 'თქვენი აგენტის პროფილი არასრულია — მიმართეთ ოფისს.', staleLists: 'კალენდარი და ფასი ახლა ვერ შევამოწმეთ — შეიძლება მოძველებული იყოს. თუ მაინც გსურთ, გააგზავნეთ.', recheck: 'თავიდან შემოწმება', stillBad: 'შევამოწმეთ — პროფილი ჯერ ისევ არასრულია.', sendLate: 'პასუხი ჯერ არ მოვიდა — კავშირი სუსტია. გვერდი არ დახუროთ და არ გახვიდეთ: სანამ ღიაა, კავშირის აღდგენისას გაგზავნა გაგრძელდება. თუ დაიხურა, მოთხოვნა შეიძლება დაიკარგოს — შეამოწმეთ „ჩემი ჯავშნები“.', sendWaiting: 'წინა მოთხოვნა ჯერ კიდევ კავშირს ელოდება. ახალს მის დასრულებამდე ვერ გავაგზავნით.', lateDone: 'წინა მოთხოვნა უკვე გაიგზავნა — ნახეთ „ჩემი ჯავშნები“.', termsChanged: 'თქვენი საკომისიოს პირობა შეიცვალა. გადაამოწმეთ და გაგზავნეთ თავიდან.', priceChanged: 'ფასი ახლახან განახლდა. გადაამოწმეთ და გაგზავნეთ თავიდან.', fixForm: 'შეამოწმეთ მონიშნული ველები.',
       eName: 'ჩაწერეთ სტუმრის სახელი (მინიმუმ 2 ასო).', ePhone: 'ნომერი + ნიშნითა და ქვეყნის კოდით დაიწყეთ, მაგალითად +44 7700 900123.', eLong: 'ტექსტი ძალიან გრძელია, შეამოკლეთ.', dChoose: 'აირჩიეთ თარიღი.', dPast: 'ეს თარიღი უკვე გავიდა.', dOrder: 'დაბრუნება წაყვანაზე ადრე ვერ იქნება.', dLong: 'მაქსიმუმ 365 დღე.', pLow: 'სტანდარტული ფასია {p} დღეში — ნაკლებად გაქირავება არ შეიძლება.', pBad: 'ჩაწერეთ ფასი რიცხვით, მაგალითად 120.', pHigh: 'ფასი ძალიან დიდია.',
@@ -51,6 +52,7 @@
       free: 'Free', busy: 'Busy', ask: 'To be confirmed', askHelp: '“To be confirmed” means we have no recent calendar: send the request and RentUp will confirm.', tier1: '1–6 days', tier7: '7–29 days', tier30: '30+ days', deposit: 'Deposit', season: 'seasonal {p}% already included',
       book: 'Book', noPrice: 'The price of this car is not confirmed right now — contact RentUp.', noCars: 'No cars found.', listFailed: 'The car list did not load completely — some cars may be missing.',
       back: 'Back to cars', formTitle: 'Booking for a guest', guest: 'Guest’s name', guestPhone: 'Guest’s phone / WhatsApp', phoneHint: '+44 7XXX XXXXXX', pickup: 'Pick-up place (optional)', note: 'Note (optional)', daily: 'Price per day, ₾', dailyHelp: 'Standard is {p} per day. You may charge more, never less.',
+      way: 'Where will the guest return the car?', total: 'The guest pays in total', totalAsk: 'The guest pays in total, without the other-city fee', depositPlus: 'Plus a refundable deposit', wayHome: 'In Tbilisi', wayAway: 'In another city', city: 'City', eCity: 'Enter the city (at least 2 letters).', wayFee: 'Leaving the car in another city', wayAsk: 'The fee for leaving the car in another city is agreed with the office.', wayApart: 'This fee does not count towards your commission.',
       std: 'Standard amount', sold: 'The guest pays', commission: 'Your commission', ifConfirmed: 'The commission counts once RentUp confirms the booking.', busyWarn: 'This car looks busy on these dates. You can still send the request — do not promise it to the guest yet.', askWarn: 'We have no recent calendar — promise the car only after RentUp confirms.',
       send: 'Send request', sending: 'Sending…', sent: 'Request sent. RentUp will check and confirm it.', sendFailed: 'It was not sent. Everything you typed is still here — try again.', sendDenied: 'The request was not accepted: the office changed your profile or switched it off. Reload the page and try again.', availChanged: 'The calendar was just updated — read the warning above. If you still want to, send again.', leaveAsk: 'A request is still being sent. If you sign out now, it may never be sent. Sign out anyway?', leftPending: 'Your previous request may not have been sent. Sign in again and check “My bookings” before sending it once more.', profileBad: 'Your agent profile is incomplete — contact the office.', staleLists: 'We could not check the calendar and the price just now — they may be out of date. If you still want to, send the request.', recheck: 'Check again', stillBad: 'Checked — the profile is still incomplete.', sendLate: 'No answer yet — the connection is weak. Do not close this page or sign out: while it is open, sending continues when the connection returns. If it is closed, the request may be lost — check “My bookings”.', sendWaiting: 'The previous request is still waiting for a connection. A new one cannot be sent until it finishes.', lateDone: 'The previous request has now been sent — see “My bookings”.', termsChanged: 'Your commission terms have changed. Check them and send again.', priceChanged: 'The price was just updated. Check it and send again.', fixForm: 'Check the marked fields.',
       eName: 'Enter the guest’s name (at least 2 letters).', ePhone: 'Start the number with + and the country code, for example +44 7700 900123.', eLong: 'This text is too long, please shorten it.', dChoose: 'Choose a date.', dPast: 'This date has already passed.', dOrder: 'The return can’t be before the pick-up.', dLong: '365 days at most.', pLow: 'The standard price is {p} per day — you can’t charge less.', pBad: 'Enter the price as a number, for example 120.', pHigh: 'The price is too high.',
@@ -68,6 +70,7 @@
       free: 'Свободна', busy: 'Занята', ask: 'Нужно уточнить', askHelp: '«Нужно уточнить» значит, что свежего календаря нет: отправьте заявку, и RentUp подтвердит.', tier1: '1–6 дней', tier7: '7–29 дней', tier30: '30+ дней', deposit: 'Депозит', season: 'сезонные {p}% уже включены',
       book: 'Забронировать', noPrice: 'Цена этой машины сейчас не подтверждена — обратитесь в RentUp.', noCars: 'Машины не найдены.', listFailed: 'Список машин загрузился не полностью — некоторых может не хватать.',
       back: 'Назад к машинам', formTitle: 'Бронь для гостя', guest: 'Имя гостя', guestPhone: 'Телефон / WhatsApp гостя', phoneHint: '+7 9XX XXX XX XX', pickup: 'Место получения (необязательно)', note: 'Комментарий (необязательно)', daily: 'Цена в день, ₾', dailyHelp: 'Стандартная — {p} в день. Можно взять больше, меньше нельзя.',
+      way: 'Где гость вернёт машину?', total: 'Всего гость платит', totalAsk: 'Всего гость платит, без платы за другой город', depositPlus: 'Плюс возвращаемый депозит', wayHome: 'В Тбилиси', wayAway: 'В другом городе', city: 'Город', eCity: 'Укажите город (не менее 2 букв).', wayFee: 'Возврат в другом городе', wayAsk: 'Стоимость возврата в другом городе согласовывается с офисом.', wayApart: 'Эта сумма в комиссию не входит.',
       std: 'Стандартная сумма', sold: 'Гость платит', commission: 'Ваша комиссия', ifConfirmed: 'Комиссия засчитывается, когда RentUp подтвердит бронь.', busyWarn: 'Похоже, на эти даты машина занята. Заявку всё равно можно отправить — но пока не обещайте машину гостю.', askWarn: 'Свежего календаря нет — обещайте машину только после подтверждения RentUp.',
       send: 'Отправить заявку', sending: 'Отправка…', sent: 'Заявка отправлена. RentUp проверит и подтвердит её.', sendFailed: 'Не отправлено. Всё, что вы ввели, сохранилось — повторите.', sendDenied: 'Заявка не принята: офис изменил ваш профиль или отключил его. Обновите страницу и повторите.', availChanged: 'Календарь только что обновился — прочитайте предупреждение выше. Если всё равно хотите, отправьте ещё раз.', leaveAsk: 'Заявка ещё отправляется. Если выйти сейчас, она может не отправиться вовсе. Всё равно выйти?', leftPending: 'Предыдущая заявка могла не отправиться. Войдите снова и проверьте «Мои брони», прежде чем отправлять её ещё раз.', profileBad: 'Ваш профиль агента заполнен не полностью — обратитесь в офис.', staleLists: 'Сейчас не удалось проверить календарь и цену — они могли устареть. Если всё равно хотите, отправьте заявку.', recheck: 'Проверить ещё раз', stillBad: 'Проверили — профиль всё ещё заполнен не полностью.', sendLate: 'Ответа пока нет — слабая связь. Не закрывайте страницу и не выходите: пока она открыта, отправка продолжится, когда связь вернётся. Если её закрыть, заявка может пропасть — проверьте «Мои брони».', sendWaiting: 'Предыдущая заявка ещё ждёт связи. Новую можно отправить только после неё.', lateDone: 'Предыдущая заявка отправлена — смотрите «Мои брони».', termsChanged: 'Условия вашей комиссии изменились. Проверьте и отправьте ещё раз.', priceChanged: 'Цена только что обновилась. Проверьте и отправьте ещё раз.', fixForm: 'Проверьте отмеченные поля.',
       eName: 'Введите имя гостя (не менее 2 букв).', ePhone: 'Начните номер с + и кода страны, например +44 7700 900123.', eLong: 'Текст слишком длинный, сократите его.', dChoose: 'Выберите дату.', dPast: 'Эта дата уже прошла.', dOrder: 'Возврат не может быть раньше получения.', dLong: 'Не более 365 дней.', pLow: 'Стандартная цена — {p} в день, взять меньше нельзя.', pBad: 'Введите цену числом, например 120.', pHigh: 'Слишком высокая цена.',
@@ -136,6 +139,13 @@
     return { list: list, settings: settings };
   }
 
+  /* სხვა ქალაქში დატოვების საფასური — დიალოგის იგივე ფუნქცია, გვერდის უკვე წაკითხული სიიდან. */
+  function feeOf(raw) {
+    var d = null, settings = null;
+    (raw || []).forEach(function (r) { var id = idOf(r); if (id === '_fees') d = fsFields(r.fields); else if (id === '_settings') settings = fsFields(r.fields); });
+    return B.oneWayFrom(d, settings, Date.now());
+  }
+
   function validDate(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || '') && isFinite(Date.parse(v)); }
   function addDays(ymd, n) { return new Date(Date.parse(ymd) + n * DAY).toISOString().slice(0, 10); }
   function today() {
@@ -202,16 +212,19 @@
      პროფილს და ჯავშანს სიტყვასიტყვით ადარებს — აქ არაფერი „სწორდება". სუფთა ფუნქცია: პროფილს
      `uid` ახლავს, ფორმას `daily`, სერვერის დროის ადგილას SERVER_TIME ნიშანია. */
   var SERVER_TIME = '__SERVER_TIME__';
-  function buildBatch(profile, car, form, q, id) {
+  /* fee — { known, gel }; ითვლება მხოლოდ მაშინ, როცა form.oneWay === '1'. ქირაში, სტანდარტულ თანხასა
+     და საკომისიოში საფასური არ შედის — მხოლოდ იმაში, რასაც სტუმარი იხდის. */
+  function buildBatch(profile, car, form, q, id, fee) {
     var price = priceOf(q, form.daily), uid = profile.uid, time = SERVER_TIME;
     if (price.error) throw new Error(price.error);
     var slug = car.slug.length > 80 ? 'any' : car.slug, name = car.name.slice(0, 120);
     var who = ('აგენტი: ' + profile.name + ' — ' + profile.place).replace(/\s+/g, ' ').trim(), note = form.note.trim();
-    return {
+    var away = form.oneWay === '1', gelDue = away && fee && fee.known ? fee.gel : 0;
+    var out = {
       id: id,
       booking: {
         uid: uid, carSlug: slug, carName: name, start: q.start, end: q.end, days: q.days,
-        dailyRateGel: price.daily, rentalGel: price.sold, depositGel: q.deposit, paymentDueGel: M.round2(price.sold + q.deposit),
+        dailyRateGel: price.daily, rentalGel: price.sold, depositGel: q.deposit, paymentDueGel: M.round2(price.sold + q.deposit + gelDue),
         currency: 'GEL', status: 'pending', paymentStatus: 'required', created: time,
         name: form.name.trim(), phone: guestPhone(form.phone).text, pickup: form.pickup.trim(), notes: who + (note ? '\n' + note : ''),
         /* `lang` არ იწერება: რისეფშენის ენა სტუმრის ქვეყანაზე არაფერს ამბობს. */
@@ -222,7 +235,15 @@
         stdGel: price.std, soldGel: price.sold, basePct: profile.basePct, markupPct: profile.markupPct, created: time
       }
     };
+    if (away) {
+      out.booking.dropoff = cityOf(form);
+      out.booking.oneWay = true;
+      out.booking.notes = B.oneWayNotes(who, { city: out.booking.dropoff, known: gelDue > 0, gel: gelDue }, note);
+      if (gelDue > 0) out.booking.oneWayGel = gelDue;
+    }
+    return out;
   }
+  function cityOf(form) { return String(form.dropoff || '').replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g, '').trim(); }
 
   /* წესები სახელს, ადგილსა და ორივე პროცენტს პროფილს ადარებს და სიგრძეს ზღუდავს: ნაკლული ან ზედმეტად გრძელი პროფილით გაგზავნა ვერ გაივლის. */
   function complete(p) {
@@ -244,7 +265,7 @@
   }
   function gel(n) { n = M.round2(n); return (n % 1 ? n.toFixed(2) : String(n)) + ' ₾'; }
   function dmy(v) { return String(v || '').split('-').reverse().join('.'); }
-  function emptyForm() { return { slug: '', name: '', phone: '', pickup: '', note: '', daily: '', touched: false }; }
+  function emptyForm() { return { slug: '', name: '', phone: '', pickup: '', oneWay: '', dropoff: '', note: '', daily: '', touched: false }; }
 
   /* ── გვერდი ────────────────────────────────────────────────────────── */
   function createApp(root, ctx) {
@@ -276,7 +297,7 @@
     /* ── ავტოპარკი და ფასი ── */
     /* ქეშში დარჩენილ ძველ booking.js-ს `quote` არ აქვს. ფასს თვითონ არ ვითვლით: მეორე ფორმულა
        დიალოგისას ასცდებოდა. გვერდი განახლებას ითხოვს. */
-    function priceable() { B = window.FH_BOOKING; return !!B && ['layered', 'fresh', 'hidden', 'pick', 'slugKey', 'quote'].every(function (k) { return typeof B[k] === 'function'; }); }
+    function priceable() { B = window.FH_BOOKING; return !!B && ['layered', 'fresh', 'hidden', 'pick', 'slugKey', 'quote', 'oneWayFrom', 'oneWayNotes'].every(function (k) { return typeof B[k] === 'function'; }); }
     function fleet() {
       var f = fleetOf(CFG.cars, (S.lists || {}).fleet), prices = {};
       f.list.forEach(function (c) { if (c.price) prices[c.slug] = c.price; });
@@ -290,10 +311,10 @@
       var q = car && car.price && ok ? B.quote(car.slug, S.start, S.end) : null;
       if (q && !(q.rental > 0)) q = null;
       var typed = S.form.touched ? S.form.daily : q ? String(M.round2(q.rental / q.days)) : '';
-      return { car: car, q: q, typed: typed, price: q ? priceOf(q, typed) : null,
+      return { car: car, q: q, typed: typed, price: q ? priceOf(q, typed) : null, fee: S.form.oneWay === '1' ? feeOf((S.lists || {}).fleet) : null,
         status: car && ok ? statusOf(S.lists && S.lists.avail, car.slug, S.start, S.end, f.settings) : '' };
     }
-    function figure(c) { return c.q ? [c.car.slug, c.q.start, c.q.end, c.q.rental, c.q.deposit].join('|') : ''; }
+    function figure(c) { return c.q ? [c.car.slug, c.q.start, c.q.end, c.q.rental, c.q.deposit].concat(c.fee ? [c.fee.known ? c.fee.gel : '?'] : []).join('|') : ''; }
 
     function readList(col) {
       var url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent((CFG.firebase || {}).projectId) + '/databases/(default)/documents/' + col + '?pageSize=300';
@@ -384,6 +405,7 @@
       if (Array.from(f.name.trim()).length < 2) e.name = 'eName'; else if (f.name.trim().length > 120) e.name = 'eLong';
       if (!phone.valid || phone.text.length > 32) e.phone = 'ePhone';
       if (f.pickup.trim().length > 160) e.pickup = 'eLong';
+      if (f.oneWay === '1') { if (Array.from(cityOf(f)).length < 2) e.dropoff = 'eCity'; else if (cityOf(f).length > 160) e.dropoff = 'eLong'; }
       if (f.note.trim().length > 1500) e.note = 'eLong';
       if (c.price && c.price.error) e.daily = c.price.error;
       return e;
@@ -391,7 +413,7 @@
     /* მოთხოვნის თითი: იგივე შიგთავსი — იგივე ნომერი, ე.ი. თავიდან დაჭერა დუბლს ვერ ქმნის. */
     function fingerprint(c) {
       var f = S.form;
-      return JSON.stringify([figure(c), c.price && c.price.sold, f.name.trim(), guestPhone(f.phone).text, f.pickup.trim(), f.note.trim()]);
+      return JSON.stringify([figure(c), c.price && c.price.sold, f.name.trim(), guestPhone(f.phone).text, f.pickup.trim(), f.note.trim()].concat(f.oneWay === '1' ? [cityOf(f)] : []));
     }
     function stop(key) { S.sending = false; S.msg = { key: key }; render(); reveal(); }
     function send() {
@@ -447,7 +469,7 @@
     function write(c) {
       var fp = fingerprint(c);
       if (!req || req.fp !== fp) req = { fp: fp, id: D.doc(D.collection(db, 'bookings')).id };
-      var docs = buildBatch(Object.assign({}, S.profile, { uid: me.uid }), c.car, Object.assign({}, S.form, { daily: c.typed }), c.q, req.id);
+      var docs = buildBatch(Object.assign({}, S.profile, { uid: me.uid }), c.car, Object.assign({}, S.form, { daily: c.typed }), c.q, req.id, c.fee);
       docs.booking.created = docs.sale.created = D.serverTimestamp();
       var batch = D.writeBatch(db), job = { uid: me.uid, fp: fp, id: req.id, docs: docs, late: false };
       batch.set(D.doc(db, 'bookings', job.id), docs.booking);
@@ -581,11 +603,19 @@
       var bad = !!p.error;
       function line(label, value, attr) { return '<div><span>' + esc(label) + '</span><b' + (attr || '') + '>' + value + '</b></div>'; }
       return html + '<div class="ag-sums">' + line(t('std') + ' · ' + daysText(c.q.days), gel(p.std)) + line(t('sold'), bad ? '—' : gel(p.sold)) +
-        (c.q.deposit > 0 ? line(t('deposit'), gel(c.q.deposit)) : '') +
+        (c.fee && c.fee.known ? line(t('wayFee'), '+' + gel(c.fee.gel)) : '') +
+        '<div class="ag-total"><span>' + esc(t(c.fee && !c.fee.known ? 'totalAsk' : 'total')) + '</span><b data-total>' + (bad ? '—' : gel(p.sold + (c.fee && c.fee.known ? c.fee.gel : 0))) + '</b></div>' +
+        (c.q.deposit > 0 ? line(t('depositPlus'), gel(c.q.deposit)) : '') +
         '<div class="ag-com"><span>' + esc(t('commission')) + '</span><b data-commission>' + (bad ? '—' : gel(M.commission(p.std, p.sold, S.profile.basePct, S.profile.markupPct))) + '</b></div></div>' +
-        (c.q.seasonGel > 0 ? '<p class="ag-sub">' + esc(t('season', { p: c.q.seasonPercent })) + '</p>' : '') + '<p class="ag-sub">' + esc(t('ifConfirmed')) + '</p>';
+        (c.q.seasonGel > 0 ? '<p class="ag-sub">' + esc(t('season', { p: c.q.seasonPercent })) + '</p>' : '') + '<p class="ag-sub">' + esc(t('ifConfirmed')) + '</p>' +
+        (c.fee ? '<p class="ag-sub">' + esc(t(c.fee.known ? 'wayApart' : 'wayAsk')) + '</p>' : '');
     }
     function dailyHelp(c) { return c.q ? t('dailyHelp', { p: gel(c.price.stdDaily) }) : ''; }
+    function wayHtml(f) {
+      return '<fieldset class="ag-way"><legend>' + esc(t('way')) + '</legend>' + [['', 'wayHome'], ['1', 'wayAway']].map(function (w) {
+        return '<label><input type="radio" name="oneWay" value="' + w[0] + '"' + (f.oneWay === w[0] ? ' checked' : '') + '> ' + esc(t(w[1])) + '</label>';
+      }).join('') + '</fieldset><div data-city' + (f.oneWay === '1' ? '' : ' hidden') + '>' + field('dropoff', t('city'), 'type="text" autocomplete="off" maxlength="160" required', f.dropoff) + '</div>';
+    }
     function formHtml() {
       var c = current(), f = S.form;
       return '<button type="button" class="ag-back" data-act="go" data-view="cars">← ' + esc(t('back')) + '</button><h1 tabindex="-1">' + esc(t('formTitle')) + '</h1>' +
@@ -593,7 +623,7 @@
         '<form data-form="book" novalidate><fieldset' + (S.sending || !complete(S.profile) ? ' disabled' : '') + '>' + dates() +
         field('name', t('guest'), 'type="text" autocomplete="off" maxlength="120" required', f.name) +
         field('phone', t('guestPhone'), 'type="tel" inputmode="tel" autocomplete="off" maxlength="32" required placeholder="' + esc(t('phoneHint')) + '"', f.phone) +
-        field('pickup', t('pickup'), 'type="text" autocomplete="off" maxlength="160"', f.pickup) + field('note', t('note'), 'maxlength="1500"', f.note) +
+        field('pickup', t('pickup'), 'type="text" autocomplete="off" maxlength="160"', f.pickup) + wayHtml(f) + field('note', t('note'), 'maxlength="1500"', f.note) +
         field('daily', t('daily'), 'type="text" inputmode="decimal" autocomplete="off" maxlength="9" required', c.typed, dailyHelp(c) || ' ') +
         '<div class="ag-preview" data-preview>' + previewHtml(c) + '</div>' + msgHtml() +
         '<button class="btn ag-send" type="submit">' + esc(t(S.sending ? 'sending' : 'send')) + '</button></fieldset></form>';
@@ -646,7 +676,7 @@
       if (!box) { render(); return; }
       function put(key, value, prop) { var el = root.querySelector('[name="' + key + '"]'); if (el && el[prop || 'value'] !== value) el[prop || 'value'] = value; }
       if (name === 'start') { put('end', S.end); put('end', S.start || today(), 'min'); }
-      if (name) [name].concat(name === 'start' ? ['end'] : [], /start|end/.test(name) ? ['daily'] : []).forEach(function (k) {
+      if (name) [name].concat(name === 'start' ? ['end'] : [], /start|end/.test(name) ? ['daily'] : [], name === 'oneWay' ? ['dropoff'] : []).forEach(function (k) {
         var err = root.querySelector('[data-err="' + k + '"]'), el = root.querySelector('[name="' + k + '"]');
         if (err) err.textContent = S.errors[k] ? t(S.errors[k]) : '';
         if (el) el.removeAttribute('aria-invalid');
@@ -654,6 +684,8 @@
       if (S.view === 'cars') { box.innerHTML = carsHtml(); return; }
       var c = current(), help = root.querySelector('[data-help="daily"]'), low = root.querySelector('[data-err="daily"]');
       box.innerHTML = previewHtml(c);
+      var city = root.querySelector('[data-city]');
+      if (city) city.hidden = S.form.oneWay !== '1';
       if (!S.form.touched) put('daily', c.typed);
       if (help) help.textContent = dailyHelp(c);
       if (low && c.price && c.price.error) low.textContent = t(c.price.error, { p: gel(c.price.stdDaily) });
@@ -689,6 +721,7 @@
       } else if (name in S.form) {
         S.form[name] = value;
         if (name === 'daily') S.form.touched = true;
+        if (name === 'oneWay') delete S.errors.dropoff;
       }
       if (S.msg && S.msg.key === 'fixForm' && !Object.keys(S.errors).length) {
         hush();

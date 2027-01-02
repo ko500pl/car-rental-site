@@ -49,6 +49,14 @@
       least: function (slug) { var r = of(slug); return Math.min(r.p1, r.p7, r.p30); },
       tier: function (slug, days) { var r = of(slug); return days >= 30 ? r.p30 : days >= 7 ? r.p7 : r.p1; } };
   }
+  /* სხვა ქალაქში დატოვების დღევანდელი საფასური (fleet/_fees). პირობა დიალოგისაა
+     (booking.js → oneWayFrom); tests/admin-rates.test.js ორივეს ადარებს. */
+  function fee(docs) {
+    var T = window.FH_CATALOGUE_API, settings = docs && docs._settings ? plain(docs._settings) : null;
+    var d = docs && docs._fees ? T.layered(plain(docs._fees), settings) : null, v = d && d.oneWayGel;
+    var known = T.fresh(d, PRICE_MS, settings) && typeof v === 'number' && isFinite(v) && v > 0 && v <= 100000;
+    return { known: known, gel: known ? Math.round(v * 100) / 100 : 0 };
+  }
   function read(D, db) {
     return D.getDocsFromServer(D.collection(db, 'fleet')).then(function (snap) {
       var out = Object.create(null);
@@ -73,5 +81,5 @@
     return { warnings: out, hint: prices.state === 'failed' ? FAILED : prices.state === 'ok' && !rate ? 'ამ მანქანას დღეს სანდო ფასი არ აქვს, შესადარებელი არაფერია — სტანდარტული თანხა თვითონ გადაამოწმეთ.' : '' };
   }
 
-  window.FH_RATES = { make: make, read: read, check: check, FAILED: FAILED };
+  window.FH_RATES = { make: make, fee: fee, read: read, check: check, FAILED: FAILED };
 })();

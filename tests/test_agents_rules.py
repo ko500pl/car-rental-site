@@ -11,10 +11,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RULES = (ROOT / "firestore.rules").read_text(encoding="utf-8")
 
-# ჯავშნის ბლოკი აგენტების დამატებამდე (2027-01-02). თუ ბლოკს განზრახ ცვლი, ჯერ
+# ჯავშნის ბლოკი. თუ ბლოკს განზრახ ცვლი, ჯერ
 # ემულატორის ტესტი გაუშვი, მერე განაახლე: 2026 წლის ოქტომბერ-დეკემბერში ამ
 # ბლოკისა და საიტის აცდენამ ყველა ჯავშანი დააგდო.
-BOOKINGS_SHA256 = "88a2c57e24a0829fa6ba135989c6f11702477d3b178e902ba7cf7378e0b8c2c3"
+# განახლდა გეგმით docs/superpowers/plans/2027-01-02-one-way-fee.md: დაემატა მხოლოდ
+# oneWay და oneWayGel. ძველ ბლოკთან (88a2c57e…) ტოლობას tests/test_oneway_rules.py ამტკიცებს.
+BOOKINGS_SHA256 = "588106e7eed26f2c17f728bd7897ebb0b1e4354c9953fa1ba09cfc011f001509"
 
 
 def block(header):

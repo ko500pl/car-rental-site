@@ -69,8 +69,8 @@ Per this task's file list build.py was not edited. Whoever owns build.py needs o
 
 | Figure | Used on | Source |
 |---|---|---|
-| One-way available; **100 ₾** between Tbilisi, Kutaisi and Batumi (city or airport) | one-way, airport-pickup | `rental_policy.yml:79–81` (`one_way.available: true`, `fee_gel: 100`); `faq.yml:278` (en) / `:116` (ka) "start at 100 GEL"; `pricing.yml:470–473` "One-way rental, from 100 ₾, Tbilisi↔Kutaisi↔Batumi" |
-| Other cities for one-way: "by arrangement", quoted individually | one-way | `faq.yml:278` "Other cities by arrangement" (same in ka/ru/fa/he/ar) |
+| **Returning the car outside Tbilisi carries a fixed fee**, wherever it was collected (Kutaisi Airport round trip: yes; Batumi → Tbilisi: no). The booking form shows the amount, or says that it is agreed with the office. No figure in static text: the owner sets it (Firestore `fleet/_fees`) | one-way, airport-pickup | owner, 2027-01-02; `rental_policy.yml` (`one_way`); `faq.yml`; `pricing.yml` |
+| The texts say nothing about the cost of collecting outside Tbilisi beyond the delivery table | one-way | `pricing.yml` |
 | Tbilisi office and any Tbilisi address: free delivery at every length | all three | `pricing.yml:493–502`; `rental_policy.yml:62–64` |
 | Tbilisi Airport (TBS) **40 ₾** on 1–2 days, **free from the 3rd day** | all three | `pricing.yml:503–507`; `rental_policy.yml:66–67`; `faq.yml:273` "In Tbilisi delivery is free from 3 days" |
 | Kutaisi Airport (KUT) **60 ₾** on 1–4 days, **free from the 5th day** | all three | `pricing.yml:508–512`; `rental_policy.yml:68`; `faq.yml:273–274` |
@@ -131,7 +131,7 @@ Per this task's file list build.py was not edited. Whoever owns build.py needs o
 
 ### Follow-ups already noted in the briefs
 
-- The six location pages each restate the 100 ₾ one-way fee in `good_to_know`; brief #8 asks
+- The six location pages each mention the one-way fee (without a figure) in `good_to_know`; brief #8 asks
   that they link to `/car-rental/one-way/` instead of restating it (cannibalisation guard).
 - The hub (`/car-rental/`) has no link to any of the three service pages yet — brief batch
   item "More ways to rent" section.

@@ -28,6 +28,14 @@ Run after EVERY rules deploy and every site deploy that touches booking.js:
 
     python3 scripts/check_live_booking_rules.py
 
+After the rules with the one-way fields (``oneWay``, ``oneWayGel``) are
+published, add two more probes, sent the same never-committing way:
+
+    python3 scripts/check_live_booking_rules.py --oneway
+
+Without the flag nothing about them is asked: until those rules are live the
+first of the two is refused, and that is not a fault of the ordinary booking.
+
 Exit code 0 = the live site can take bookings; 1 = it cannot; 2 = could not tell.
 """
 from __future__ import annotations
@@ -99,6 +107,15 @@ def least_booking(uid: str) -> dict:
     return {k: v for k, v in site_booking(uid).items() if k in keep}
 
 
+def oneway_checks(uid: str) -> list[tuple[str, str, dict, bool]]:
+    """``--oneway``: the two optional fields of a return in another city."""
+    fee = dict(site_booking(uid), dropoff="Batumi", oneWayGel=150, paymentDueGel=675)
+    return [
+        ("სხვა ქალაქში დატოვება საფასურით (oneWay, oneWayGel)", "ALLOW", dict(fee, oneWay=True), True),
+        ("oneWayGel oneWay-ის გარეშე — უნდა იჭრებოდეს", "DENY", fee, True),
+    ]
+
+
 def probe(key: str, token: str, uid: str, doc: dict, server_created: bool = True) -> str:
     booking = {
         "update": {"name": f"{DOCS_ROOT}/bookings/{rid()}", "fields": {k: enc(v) for k, v in doc.items()}},
@@ -143,6 +160,8 @@ def main() -> int:
         ("status 'confirmed' შექმნისას — უნდა იჭრებოდეს", "DENY", dict(site_booking(uid), status="confirmed"), True),
         ("created სერვერის დროის გარეშე (ყალბი ჩანაწერი) — უნდა იჭრებოდეს", "DENY", site_booking(uid), False),
     ]
+    if "--oneway" in sys.argv[1:]:
+        checks += oneway_checks(uid)
     bad = unknown = 0
     for label, expect, doc, server_created in checks:
         got = probe(key, token, uid, doc, server_created)

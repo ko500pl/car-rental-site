@@ -1672,6 +1672,16 @@ def inquiry_widget(lang, context=""):
         "he": ("הזמנת רכב", "הרכב שנבחר", "תאריך התחלה", "תאריך החזרה", "שם", "טלפון / WhatsApp", "הערות (לא חובה)", "WhatsApp", "שליחת בקשה", "נבדוק זמינות במהירות וניצור קשר.", "סגירה", "אימייל (לא חובה)", "מקום איסוף (לא חובה)", "מקום החזרה (לא חובה)", "אני צריך נהג"),
         "ar": ("حجز سيارة", "السيارة المختارة", "تاريخ البدء", "تاريخ الإرجاع", "الاسم", "الهاتف / واتساب", "ملاحظات (اختياري)", "واتساب", "إرسال الطلب", "سنتحقق من التوفر سريعًا ونتواصل معك.", "إغلاق", "البريد الإلكتروني (اختياري)", "مكان الاستلام (اختياري)", "مكان الإرجاع (اختياري)", "أحتاج سائقًا")
     }[lang]
+    # სად ტოვებს მანქანას: თბილისში (ნაგულისხმევი) თუ სხვა ქალაქში. თანხა აქ არასოდეს იწერება —
+    # მას static/booking.js კითხულობს (fleet/_fees).
+    way = {
+        "ka": ("სად დააბრუნებთ მანქანას?", "თბილისში", "სხვა ქალაქში"),
+        "en": ("Where will you return the car?", "In Tbilisi", "In another city"),
+        "ru": ("Где вы вернёте автомобиль?", "В Тбилиси", "В другом городе"),
+        "fa": ("خودرو را کجا بازمی‌گردانید؟", "در تفلیس", "در شهر دیگر"),
+        "he": ("היכן תחזירו את הרכב?", "בטביליסי", "בעיר אחרת"),
+        "ar": ("أين ستعيد السيارة؟", "في تبليسي", "في مدينة أخرى"),
+    }[lang]
     # ნომრის ნიმუში ქვეყნის კოდით: კოდის გარეშე უცხოელს ვერ დავურეკავთ.
     phone_hint = {
         "ka": "+995 5XX XX XX XX", "en": "+44 7XXX XXXXXX", "ru": "+7 9XX XXX XX XX",
@@ -1685,7 +1695,8 @@ def inquiry_widget(lang, context=""):
 
     def field(name, label, attrs):
         """ველი და მისი შეცდომის სტრიქონი (static/booking.js → showErrors)."""
-        return (f'<div class="inquiry-field"><label>{E(label)}'
+        text = f"<span data-dropoff-label>{E(label)}</span>" if name == "dropoff" else E(label)
+        return (f'<div class="inquiry-field"><label>{text}'
                 f'<input name="{name}" {attrs} aria-describedby="bk-err-{name}"></label>'
                 f'<span class="inquiry-err" id="bk-err-{name}" data-err="{name}"></span></div>')
     # maxlength-ები firestore.rules-ის create წესის ზღვრებია.
@@ -1696,12 +1707,12 @@ def inquiry_widget(lang, context=""):
 <input type="hidden" name="context" value="{E(context)}"><input type="hidden" name="requested_car" value=""><input type="hidden" name="car_slug" value=""><input type="hidden" name="page_url" value=""><p class="hp" hidden aria-hidden="true"><input type="text" name="rq_ref7" value="" tabindex="-1" autocomplete="off" aria-hidden="true"></p>
 <h2 id="booking-title-{lang}">{E(tx[0])}</h2><p class="booking-lead">{E(tx[9])}</p><div class="booking-choice" data-booking-choice hidden><small>{E(tx[1])}</small><strong></strong><small style="font-size:13px">{E(SIMILAR_CAR[lang])}</small></div><p class="booking-off" data-car-off role="status" hidden></p>
 <div class="inquiry-grid">{field("start", tx[2], 'type="date" required')}{field("end", tx[3], 'type="date" required')}
-<p class="inquiry-quote" data-quote aria-live="polite"></p><p class="inquiry-note" data-young-note style="font-size:13px;color:var(--muted)" hidden></p>
-{field("name", tx[4], 'required autocomplete="name" maxlength="120"')}{field("phone", tx[5], 'type="tel" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32" placeholder="' + phone_hint + '"')}{field("email", tx[11], 'type="email" inputmode="email" autocomplete="email" dir="ltr" maxlength="160"')}{field("pickup", tx[12], 'autocomplete="off" maxlength="160"')}{field("dropoff", tx[13], 'autocomplete="off" maxlength="160"')}<label class="inquiry-notes inquiry-driver"><input type="checkbox" name="with_driver" value="1"> {E(tx[14])}</label><div class="inquiry-field inquiry-notes"><label>{E(tx[6])}<textarea name="notes" rows="2" maxlength="2000" aria-describedby="bk-err-notes"></textarea></label><span class="inquiry-err" id="bk-err-notes" data-err="notes"></span></div></div>
+<p class="inquiry-quote" data-quote aria-live="polite"></p><p class="inquiry-quote" data-oneway-sum aria-live="polite" hidden></p><p class="inquiry-note" data-young-note style="font-size:13px;color:var(--muted)" hidden></p>
+{field("name", tx[4], 'required autocomplete="name" maxlength="120"')}{field("phone", tx[5], 'type="tel" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32" placeholder="' + phone_hint + '"')}{field("email", tx[11], 'type="email" inputmode="email" autocomplete="email" dir="ltr" maxlength="160"')}{field("pickup", tx[12], 'autocomplete="off" maxlength="160"')}<fieldset class="inquiry-notes inquiry-way" data-oneway><legend>{E(way[0])}</legend><label><input type="radio" name="oneway" value="" checked> {E(way[1])}</label><label><input type="radio" name="oneway" value="1"> {E(way[2])}</label><p data-oneway-note aria-live="polite" hidden></p></fieldset>{field("dropoff", tx[13], 'autocomplete="off" maxlength="160"')}<label class="inquiry-notes inquiry-driver"><input type="checkbox" name="with_driver" value="1"> {E(tx[14])}</label><div class="inquiry-field inquiry-notes"><label>{E(tx[6])}<textarea name="notes" rows="2" maxlength="2000" aria-describedby="bk-err-notes"></textarea></label><span class="inquiry-err" id="bk-err-notes" data-err="notes"></span></div></div>
 <div class="inquiry-foot"><p class="inquiry-status" role="status" aria-live="polite"></p>
 <div class="inquiry-fail" data-inquiry-fail hidden><a class="btn wa" data-fail-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a><a class="btn ghost" href="tel:{E(SITE["phone_e164"])}"><bdi dir="ltr">{E(SITE["phone"])}</bdi></a></div>
 <div class="inquiry-actions"><button class="btn" type="submit">{E(tx[8])}</button><a class="btn ghost" data-inquiry-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a></div></div></form>
-<div class="booking-done" data-booking-done hidden tabindex="-1"><span class="booking-done-mark" aria-hidden="true">✓</span><p class="booking-done-text" data-done-text></p><p class="booking-done-info"><strong data-done-car></strong><bdi dir="ltr" data-done-dates></bdi></p><a class="btn wa" data-done-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a><button class="btn ghost" type="button" data-booking-close>{E(tx[10])}</button></div></div></div>'''
+<div class="booking-done" data-booking-done hidden tabindex="-1"><span class="booking-done-mark" aria-hidden="true">✓</span><p class="booking-done-text" data-done-text></p><p class="booking-done-info"><strong data-done-car></strong><bdi dir="ltr" data-done-dates></bdi></p><p class="booking-done-info" data-done-oneway hidden></p><a class="btn wa" data-done-wa href="{wa_url}" target="_blank" rel="noopener">{E(tx[7])}</a><button class="btn ghost" type="button" data-booking-close>{E(tx[10])}</button></div></div></div>'''
 
 
 # ══════════════════════════════════════════════════════════════ page renders
@@ -6874,6 +6885,9 @@ AGENT_CSS = """
 .ag-field small{display:block;margin-top:4px;font-size:13px;color:#a9bccd}
 .ag-field [aria-invalid=true]{border-color:#ef4444}
 .ag-err{display:block;margin-top:4px;font-size:13px;color:#fecaca}.ag-err:empty{display:none}
+.ag-body .ag-way{grid-template-columns:1fr 1fr;gap:8px}.ag-way legend{padding:0 0 6px;font-size:14px;color:#c3d2df}
+.ag-body .ag-way label{display:flex;align-items:center;gap:9px;min-width:0;min-height:48px;padding:6px 10px;border:1px solid #26384a;border-radius:10px;color:#edf6fc;font-size:16px;cursor:pointer}
+.ag-body .ag-way input{width:20px;height:20px;min-height:0;flex:none;margin:0;padding:0}
 .ag-daily input{font-size:20px;font-weight:700}
 .ag-sub{font-size:14px;color:#a9bccd}.ag-sub b{color:#edf6fc;font-weight:600}.ag-sub span{display:inline-block;margin-inline-end:10px}
 .ag-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
@@ -6888,6 +6902,7 @@ AGENT_CSS = """
 .ag-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .ag-sums{display:grid;gap:4px;font-size:15px}.ag-sums div{display:flex;justify-content:space-between;gap:12px}.ag-sums span{color:#c3d2df}.ag-sums b{white-space:nowrap}
 .ag-sums .ag-com{margin-top:4px;padding-top:8px;border-top:1px solid #26384a}.ag-com b{font-size:19px;color:#86efac}
+.ag-sums .ag-total{margin-top:4px;padding-top:8px;border-top:1px solid #26384a}.ag-total span,.ag-total b{color:#fff;font-weight:700}
 .ag-wait b{color:#a9bccd}
 .ag-paid{font-size:14px;color:#86efac}
 .ag-warn{padding:10px 12px;border-radius:10px;font-size:14px;background:#3b2f0c;color:#fde68a}.ag-warn.busy{background:#3f1d1d;color:#fecaca}

@@ -382,6 +382,45 @@
     return makeRow(r.slug, r.yaml, left, settings, now);
   }
 
+  /* ── სხვა ქალაქში დატოვების საფასური: fleet/_fees ────────────────────
+     მანქანა არ არის, მაგრამ იგივე ორი ხელი წერს: აპი — ზედა დონეს, პანელი — `web`-ს.
+     საიტის პირობა booking.js → oneWayFrom-შია; აქაური შედეგი მას ტესტში ედარება. */
+  var MAX_FEE = 100000;
+  function gelText(n) { return (n % 1 ? Number(n).toFixed(2) : String(n)) + ' ₾'; }
+  function feeView(doc, settings, now) {
+    var d = layered(doc, settings), hand = manual(d), v = d && d.oneWayGel;
+    var number = typeof v === 'number' && isFinite(v) && v >= 0 && v <= MAX_FEE;
+    var used = number && v > 0 && fresh(d, PRICE_TRUST_MS, settings, now);
+    return {
+      known: used, gel: used ? Math.round(v * 100) / 100 : 0,
+      /* ველში: რასაც საიტი აჩვენებს, ან ხელით ჩაწერილი ნული. */
+      value: used || (hand && number) ? String(v) : '',
+      source: !number ? 'none' : hand ? 'manual' : !phoneLive(settings) ? 'phone-off' : used || younger(d, PRICE_TRUST_MS, now) ? 'phone' : 'phone-old'
+    };
+  }
+  var FEE_SOURCE = { none: 'არ არის მითითებული', manual: 'ხელით', phone: 'აპი', 'phone-old': 'აპი — ძველი', 'phone-off': 'აპი — საიტი არ იყენებს' };
+  function feeNote(doc, v) {
+    var phone = hasPhone(doc) && typeof doc.oneWayGel === 'number' ? 'აპში: ' + gelText(doc.oneWayGel) + (dayMonth(doc.updatedAt) ? ' · ' + dayMonth(doc.updatedAt) : '') + '. ' : '';
+    var out = v.known ? 'საიტზე ჩანს: +' + gelText(v.gel) + '. ეს თანხა ემატება, როცა კლიენტი ირჩევს, რომ მანქანას სხვა ქალაქში დატოვებს.'
+      : 'საიტზე თანხა არ ჩანს: კლიენტს ეწერება, რომ საფასური ოფისთან თანხმდება, და ჯამს არაფერი ემატება.';
+    if (v.source === 'phone-old') out += ' ' + phone + '72 საათზე ძველია, საიტი აღარ იყენებს.';
+    else if (phone && (v.source === 'phone-off' || v.source === 'manual')) out += ' ' + phone + 'საიტი ამას არ იყენებს.';
+    if (hasWeb(doc) && v.source !== 'manual' && typeof doc.web.oneWayGel === 'number') {
+      out += ' ხელით შეტანილს (' + gelText(doc.web.oneWayGel) + ') საიტი აღარ იყენებს, რადგან აპმა თანხა მერე გამოაქვეყნა.';
+    }
+    return out;
+  }
+  function feePayload(text, F) {
+    var n = parseNumber(text);
+    if (n === null) return { web: null, error: 'ჩაწერეთ თანხა. ცარიელი ნული არ არის: ხელით შეტანილის წასაშლელად ↩ გამოიყენეთ.' };
+    if (!(n >= 0 && n <= MAX_FEE)) return { web: null, error: 'ჩაწერეთ რიცხვი, 0–' + MAX_FEE + ' ₾.' };
+    return { web: { oneWayGel: n, at: F.serverTimestamp(), by: WRITER }, error: '' };
+  }
+  function feeChanged(text, v) {
+    var a = String(text == null ? '' : text).trim();
+    return a !== v.value && parseNumber(a) !== parseNumber(v.value);
+  }
+
   /* სიის რომელ ნაწილში დგას: საიტის მანქანა, დამატებითი, თუ ტელეფონის
      მანქანა, რომელსაც საიტი არ აჩვენებს (ჩაკეცილია). */
   function groupOf(r) {
@@ -424,14 +463,15 @@
   window.FH_FLEET_ADMIN_API = {
     layered: layered, manual: manual, fresh: fresh, hidden: hidden, slugKey: slugKey, pick: pick, mergeRows: mergeRows, titleOf: titleOf, sourceLabel: sourceLabel, phoneNote: phoneNote, phoneList: phoneList,
     parseNumber: parseNumber, formOf: formOf, changedKeys: changedKeys, buildPayload: buildPayload, saveArgs: saveArgs, resetFields: resetFields, conflict: conflict,
-    canReset: canReset, afterReset: afterReset, canDelete: canDelete, deleteQuestion: deleteQuestion, specShown: specShown, groupOf: groupOf, savedText: savedText, slugify: slugify, slugError: slugError, errorText: errorText
+    canReset: canReset, afterReset: afterReset, canDelete: canDelete, deleteQuestion: deleteQuestion, specShown: specShown, groupOf: groupOf, savedText: savedText, slugify: slugify, slugError: slugError, errorText: errorText,
+    feeView: feeView, feeNote: feeNote, feePayload: feePayload, feeChanged: feeChanged, FEE_SOURCE: FEE_SOURCE
   };
 
   /* ── UI (მხოლოდ გვერდზე) ──────────────────────────────────────────── */
   var root = document.getElementById('fleet-admin');
   if (!root) return;
 
-  var TITLE = 'ფასები და ავტოპარკი';
+  var TITLE = 'ფასები და ავტოპარკი', FEE_TITLE = 'სხვა ქალაქში დატოვების საფასური';
   var OPTS = { title: TITLE, lead: 'შედით ადმინისტრატორის ანგარიშით, რომ ფასები და მანქანები შეცვალოთ.' };
   var LOAD_TIMEOUT_MS = 15000, SAVE_TIMEOUT_MS = 15000, READBACK_TIMEOUT_MS = 5000, BOOT_TIMEOUT_MS = 30000;
   var L = cfg.labels || {};
@@ -454,12 +494,17 @@
     function dirtyRows() {
       return rows.filter(function (r) { return cards[r.slug] && (r.draft || changedKeys(readForm(r), r).length > 0); });
     }
+    function feeDirty() {
+      var el = root.querySelector('[data-fee] [name="oneway"]');
+      return !!el && feeChanged(el.value, feeView(docs._fees, settings, Date.now()));
+    }
+    function dirtyNames() { return (feeDirty() ? [FEE_TITLE] : []).concat(dirtyRows().map(titleOf)); }
     function mayDiscard(action) {
-      var d = dirtyRows();
-      return !d.length || window.confirm('შეუნახავი ცვლილებაა: ' + d.map(titleOf).join(', ') + '.\n' + action + ' — ეს ცვლილებები დაიკარგება. გავაგრძელო?');
+      var d = dirtyNames();
+      return !d.length || window.confirm('შეუნახავი ცვლილებაა: ' + d.join(', ') + '.\n' + action + ' — ეს ცვლილებები დაიკარგება. გავაგრძელო?');
     }
     window.addEventListener('beforeunload', function (ev) {
-      if (leaving || !dirtyRows().length) return;
+      if (leaving || !dirtyNames().length) return;
       ev.preventDefault();
       ev.returnValue = '';
     });
@@ -554,6 +599,7 @@
       var body = root.querySelector('[data-body]');
       body.innerHTML =
         '<section class="fa-panel" data-phone></section>' +
+        '<section class="fa-panel" data-fee></section>' +
         '<details class="fa-help"><summary>როგორ მუშაობს ეს გვერდი</summary><ul>' +
         '<li>ველებში წერია ის, რასაც საიტი ახლა აჩვენებს. „შენახვა" ირთვება, როცა რამეს შეცვლით.</li>' +
         '<li>თუ 7–29 დღის ფასს ცარიელს დატოვებთ, ჩაიწერება 1–6 დღის ფასი; თუ 30 დღიდან ფასს — 7–29 დღისა.</li>' +
@@ -572,6 +618,7 @@
       body.querySelector('[data-add]').onclick = newCarForm;
       rows.forEach(function (r) { listOf(r).appendChild(cardFor(r)); });
       countIdle();
+      drawFee();
       drawPhone();
     }
     function listOf(r) { return root.querySelector('[data-list="' + groupOf(r) + '"]'); }
@@ -832,6 +879,58 @@
       }).then(function () { working(-1); });
     }
 
+    /* ── სხვა ქალაქში დატოვების საფასური ─────────────────────────────── */
+    /* `keep` — აკრეფილი, რომელიც თავიდან დახატვას უნდა გადაურჩეს. */
+    function drawFee(message, keep) {
+      var box = root.querySelector('[data-fee]');
+      if (!box) return;
+      var doc = docs._fees || null, v = feeView(doc, settings, Date.now());
+      box.innerHTML =
+        '<div class="fa-head"><h2 id="fa-fee-title">' + esc(FEE_TITLE) + '</h2><p class="fa-chips"><span class="fa-chip src-' + (v.source === 'none' ? 'built' : v.source) + '">' + esc(FEE_SOURCE[v.source]) + '</span></p></div>' +
+        '<p class="fa-now">' + esc(feeNote(doc, v)) + '</p>' +
+        '<label>ერთი თანხა ყველა ქალაქისთვის, ₾<input name="oneway" type="text" value="' + esc(keep === undefined ? v.value : keep) + '" placeholder="არ არის მითითებული" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="12"></label>' +
+        '<div class="fa-actions"><button class="btn sm fa-save" type="button" data-fee-save>შენახვა</button>' +
+        (hasWeb(doc) ? '<button class="btn sm ghost" type="button" data-fee-reset>↩ ხელით შეტანილის წაშლა</button>' : '') + '</div>' +
+        '<p class="fa-msg' + (message && message.error ? ' error' : '') + '" data-msg role="' + (message && message.error ? 'alert' : 'status') + '">' + esc(message ? message.text : '') + '</p>';
+      var input = box.querySelector('[name="oneway"]'), save = box.querySelector('[data-fee-save]'), undo = box.querySelector('[data-fee-reset]');
+      function paint() { save.disabled = !feeChanged(input.value, v); }
+      input.oninput = function () { input.removeAttribute('aria-invalid'); say(box, ''); paint(); };
+      save.onclick = function () {
+        var p = feePayload(input.value, F);
+        if (p.error) { input.setAttribute('aria-invalid', 'true'); say(box, p.error, true); input.focus(); return; }
+        writeFee(box, doc, input.value, 'ინახება…', 'არ შეინახა. ', function (tx, ref) { var a = saveArgs(p.web); tx.set(ref, a[0], a[1]); },
+          function () { return Object.assign({}, doc, { _slug: '_fees', web: Object.assign({}, p.web, { at: new Date().toISOString() }) }); });
+      };
+      if (undo) undo.onclick = function () {
+        var left = Object.assign({}, doc); delete left.web;
+        var a = feeView(left, settings, Date.now());
+        if (!window.confirm('ხელით შეტანილი თანხა წაიშლება. ' + (a.known ? 'საიტი აჩვენებს აპის თანხას: +' + gelText(a.gel) : 'საიტზე თანხა აღარ გამოჩნდება — კლიენტს ეწერება, რომ საფასური ოფისთან თანხმდება') + '. გავაგრძელო?')) return;
+        writeFee(box, doc, undefined, 'იშლება…', 'ვერ წაიშალა. ', function (tx, ref) { tx.update(ref, { web: F.deleteField() }); }, function () { return left; });
+      };
+      paint();
+    }
+    function writeFee(box, seen, typed, doing, prefix, write, after) {
+      var no = loadNo;
+      working(1); busy(box, true); say(box, doing);
+      transact('_fees', seen, write).then(function () {
+        return C.withTimeout(D.getDocFromServer(D.doc(db, 'fleet', '_fees')), READBACK_TIMEOUT_MS)
+          .then(function (snap) { return snap.exists() ? decode('_fees', snap.data()) : null; }, after);
+      }).then(function (doc) {
+        if (no !== loadNo) return;
+        if (doc) docs._fees = doc; else delete docs._fees;
+        var v = feeView(docs._fees, settings, Date.now());
+        drawFee({ text: typed === undefined ? '✓ ხელით შეტანილი წაიშალა.' : v.source !== 'manual' ? '✓ შენახულია. საიტი ჯერ ისევ აპის თანხას იყენებს.' : v.known ? '✓ შენახულია. საიტზე ჩანს +' + gelText(v.gel) + '.' : '✓ შენახულია. 0 ₾ — საიტზე თანხა არ ჩანს.' });
+      }).catch(function (e) {
+        if (no !== loadNo) return;
+        if (e && e.code === 'conflict') {
+          if (e.now) docs._fees = e.now; else delete docs._fees;
+          drawFee({ text: 'არ შეინახა: თანხა ამასობაში შეიცვალა (აპიდან ან სხვა ფანჯრიდან). შეამოწმეთ ახალი და, თუ საჭიროა, თავიდან შეცვალეთ.' + (typed === undefined ? '' : ' თქვენ შეგყავდათ: ' + typed + '.'), error: true });
+          return;
+        }
+        drawFee({ text: notDone(prefix, e), error: true }, typed);
+      }).then(function () { working(-1); });
+    }
+
     /* ── ტელეფონის გადამრთველი ───────────────────────────────────────── */
     function drawPhone(message) {
       var box = root.querySelector('[data-phone]'), on = phoneLive(settings), list = phoneList(cfg.cars || [], docList(), Date.now());
@@ -881,8 +980,10 @@
         if (!root.querySelector('[data-body]')) return;                  /* ამასობაში გავიდა */
         /* სია ამასობაში თავიდან იტვირთება და შეიძლება ძველ მდგომარეობას მოიტანს. */
         if (no !== loadNo && !rows.length) { load(); return; }
+        var feeDirtyText = feeDirty() ? root.querySelector('[data-fee] [name="oneway"]').value : undefined;
         settings = { _slug: '_settings', phoneLive: now };
         redrawAll();
+        drawFee(null, feeDirtyText);
         drawPhone({ text: now ? '✓ ჩაირთო: საიტი ტელეფონის აპის მონაცემებს აჩვენებს.' : '✓ გამოირთო: ტელეფონის აპის მონაცემები საიტზე აღარ ჩანს.' });
       }).catch(function (e) {
         switching = false;
